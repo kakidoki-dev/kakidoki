@@ -1,6 +1,7 @@
 
 import Link from "next/link";
 import { register } from "@/app/auth/actions";
+import FormSubmitButton from "../../components/form-submit-button";
 
 export default async function RegisterPage({
   searchParams,
@@ -54,12 +55,12 @@ export default async function RegisterPage({
             className="w-full rounded-lg border border-white/10 bg-[#202020] p-3 outline-none focus:border-[#e6a23c]"
           />
 
-          <button
-            type="submit"
+          <FormSubmitButton
+            pendingText="Creating account..."
             className="w-full rounded-lg bg-[#e6a23c] p-3 font-semibold text-black transition hover:bg-[#f0b650]"
           >
             Create account
-          </button>
+          </FormSubmitButton>
         </form>
 
         <p className="text-center text-sm text-gray-400">

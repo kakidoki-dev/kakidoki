@@ -19,16 +19,17 @@ export async function register(formData: FormData) {
   }
 
   const supabase = await createClient();
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
 
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
       data: {
         display_name: displayName,
       },
-      emailRedirectTo: process.env.NEXT_PUBLIC_SITE_URL
-        ? `${process.env.NEXT_PUBLIC_SITE_URL}/auth/callback`
+      emailRedirectTo: siteUrl
+        ? `${siteUrl}/auth/callback`
         : undefined,
     },
   });
@@ -37,7 +38,73 @@ export async function register(formData: FormData) {
     redirect(`/register?error=${encodeURIComponent(error.message)}`);
   }
 
+  if (data.session) {
+    redirect("/dashboard");
+  }
+
+  redirect(`/verify-email?email=${encodeURIComponent(email)}`);
+}
+
+export async function verifySignupCode(formData: FormData) {
+  const email = String(formData.get("email") ?? "").trim();
+  const token = String(formData.get("token") ?? "").replace(/\D/g, "");
+
+  if (!email || !/^\d{6}$/.test(token)) {
+    redirect(
+      `/verify-email?email=${encodeURIComponent(email)}&error=${encodeURIComponent(
+        "Enter the six-digit code from your email."
+      )}`
+    );
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.verifyOtp({
+    email,
+    token,
+    type: "email",
+  });
+
+  if (error) {
+    redirect(
+      `/verify-email?email=${encodeURIComponent(email)}&error=${encodeURIComponent(
+        "That code is invalid or expired. Request a new one and try again."
+      )}`
+    );
+  }
+
+  revalidatePath("/", "layout");
   redirect("/dashboard");
+}
+
+export async function resendSignupCode(formData: FormData) {
+  const email = String(formData.get("email") ?? "").trim();
+
+  if (!email) {
+    redirect("/register?error=Enter%20your%20email%20address");
+  }
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  const supabase = await createClient();
+
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email,
+    options: {
+      emailRedirectTo: siteUrl ? `${siteUrl}/auth/callback` : undefined,
+    },
+  });
+
+  if (error) {
+    redirect(
+      `/verify-email?email=${encodeURIComponent(email)}&error=${encodeURIComponent(
+        error.message
+      )}`
+    );
+  }
+
+  redirect(
+    `/verify-email?email=${encodeURIComponent(email)}&success=resent`
+  );
 }
 
 export async function login(formData: FormData) {
