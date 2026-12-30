@@ -19,7 +19,7 @@ export default async function VerifyEmailPage({
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#141414] px-6 text-white">
-      <div className="w-full max-w-md space-y-6">
+      <section className="w-full max-w-md space-y-6 rounded-2xl border border-white/10 bg-[#1c1c1c] p-8 shadow-lg">
         <div className="text-center">
           <Link href="/" className="text-4xl font-bold tracking-tight">
             kakidoki<span className="text-[#e6a23c]">.</span>
@@ -73,7 +73,7 @@ export default async function VerifyEmailPage({
             Log in
           </Link>
         </p>
-      </div>
+      </section>
     </main>
   );
 }
