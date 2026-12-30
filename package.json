@@ -19,6 +19,7 @@
   "packageManager": "pnpm@12.28.0",
   "type": "module",
   "devDependencies": {
+    "supabase": "^3.8.0",
     "turbo": "^2.11.14",
     "typescript": "^7.0.2"
   }

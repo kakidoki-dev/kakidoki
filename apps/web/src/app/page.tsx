@@ -1,553 +1,286 @@
-"use client";
 
-import { useMemo, useState } from "react";
+import SiteHeader from "../components/site-header";
+import MediaShelf from "../components/media-shelf";
+import Link from "next/link";
+import { createClient } from "../lib/supabase/server";
+import { getMangaUpdatesHomeCatalog } from "../lib/catalog/mangaupdates";
 
-type Manga = {
-  id: number;
+type WeeklyTop10Item = {
+  id: string;
   title: string;
-  author: string;
-  genre: string;
-  rating: string;
-  symbol: string;
-  detail: string;
-  year: number;
-  chapters: number;
+  slug: string;
+  media_type: string;
+  cover_url: string | null;
+  release_year: number | null;
+  weekly_rating: number;
+  weekly_rating_count: number;
 };
 
-const manga: Manga[] = [
-  {
-    id: 1,
-    title: "Berserk",
-    author: "Kentaro Miura",
-    genre: "Dark Fantasy",
-    rating: "4.9",
-    symbol: "BERSERK",
-    detail: "A dark journey through fate, ambition, and sacrifice.",
-    year: 1989,
-    chapters: 376,
-  },
-  {
-    id: 2,
-    title: "Vagabond",
-    author: "Takehiko Inoue",
-    genre: "Historical",
-    rating: "4.9",
-    symbol: "武蔵",
-    detail: "The journey of a swordsman searching for meaning.",
-    year: 1998,
-    chapters: 327,
-  },
-  {
-    id: 3,
-    title: "Goodnight Punpun",
-    author: "Inio Asano",
-    genre: "Drama",
-    rating: "4.7",
-    symbol: "おやすみ",
-    detail: "An intimate story about growing up and finding yourself.",
-    year: 2007,
-    chapters: 147,
-  },
-  {
-    id: 4,
-    title: "Vinland Saga",
-    author: "Makoto Yukimura",
-    genre: "Adventure",
-    rating: "4.8",
-    symbol: "VINLAND",
-    detail: "A Viking's search for a life beyond revenge.",
-    year: 2005,
-    chapters: 220,
-  },
-  {
-    id: 5,
-    title: "The Climber",
-    author: "Shinichi Sakamoto",
-    genre: "Drama",
-    rating: "4.8",
-    symbol: "孤高の人",
-    detail: "One man's solitary pursuit of the mountains.",
-    year: 2007,
-    chapters: 170,
-  },
-  {
-    id: 6,
-    title: "20th Century Boys",
-    author: "Naoki Urasawa",
-    genre: "Mystery",
-    rating: "4.8",
-    symbol: "20TH",
-    detail: "A childhood promise becomes a global mystery.",
-    year: 1999,
-    chapters: 249,
-  },
-];
+export default async function HomePage() {
+  const supabase = await createClient();
 
-const upcoming = [
-  { title: "New chapter updates", note: "Release calendar coming soon" },
-  { title: "Upcoming volumes", note: "Publication dates coming soon" },
-  { title: "Seasonal picks", note: "Curated reading list coming soon" },
-];
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-const genres = ["Action", "Drama", "Romance", "Fantasy", "Horror", "Mystery"];
+  let showAdultContent = false;
 
-type SortTab = "Newest" | "Popular" | "Top Rated";
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("is_adult_content_enabled")
+      .eq("id", user.id)
+      .maybeSingle();
 
-function MangaCard({ item, index }: { item: Manga; index: number }) {
-  const coverStyles = [
-    "from-zinc-700 via-zinc-900 to-black",
-    "from-neutral-600 via-neutral-900 to-black",
-    "from-stone-700 via-neutral-950 to-black",
-    "from-slate-700 via-slate-950 to-black",
-    "from-zinc-600 via-zinc-950 to-black",
-    "from-neutral-700 via-neutral-950 to-black",
+    showAdultContent = profile?.is_adult_content_enabled ?? false;
+  }
+
+  const catalog = await getMangaUpdatesHomeCatalog(showAdultContent);
+  const allCatalogItems = [
+    ...(catalog.manga ?? []),
+    ...(catalog.manhwa ?? []),
+    ...(catalog.manhua ?? []),
+    ...(catalog.light_novel ?? []),
   ];
 
-  return (
-    <article className="group min-w-0">
-      <a href={`/manga/${item.title.toLowerCase().replaceAll(" ", "-")}`} className="block">
-        <div
-          className={`relative aspect-[2/3] overflow-hidden rounded-md border border-white/[0.08] bg-gradient-to-br ${coverStyles[index % coverStyles.length]} transition duration-200 group-hover:-translate-y-1 group-hover:border-[#A78BFA]/60`}
-        >
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.13),transparent_62%)]" />
-          <div className="absolute inset-2 border border-white/[0.12]" />
-          <div className="relative flex h-full flex-col items-center justify-center p-2 text-center">
-            <span className="text-[8px] uppercase tracking-[0.25em] text-white/40">
-              Manga collection
-            </span>
-            <span className="mt-4 break-words text-lg font-bold tracking-widest text-white/90 sm:text-xl">
-              {item.symbol}
-            </span>
-            <span className="mt-3 text-[8px] uppercase tracking-[0.16em] text-white/50">
-              {item.genre}
-            </span>
-            <span className="absolute bottom-3 text-[7px] tracking-[0.25em] text-white/30">
-              KAKIDOKI
-            </span>
-          </div>
-          <div className="absolute inset-x-0 bottom-0 h-1 bg-[#A78BFA] opacity-0 transition group-hover:opacity-100" />
-        </div>
-      </a>
+  let visibleIds = new Set<string>();
 
-      <div className="mt-2 flex items-start justify-between gap-1.5">
-        <div className="min-w-0">
-          <a
-            href={`/manga/${item.title.toLowerCase().replaceAll(" ", "-")}`}
-            className="block truncate text-xs font-semibold text-[#EEEEF2] transition group-hover:text-[#C4B5FD] sm:text-sm"
-          >
-            {item.title}
-          </a>
-          <p className="mt-0.5 truncate text-[10px] text-[#85858F] sm:text-xs">
-            {item.author}
+  if (allCatalogItems.length > 0) {
+    const { data: visibleRows, error } = await supabase
+      .from("media")
+      .select("id")
+      .in(
+        "id",
+        allCatalogItems.map((item) => item.id)
+      );
+
+    if (error) throw error;
+    visibleIds = new Set((visibleRows ?? []).map((row) => row.id));
+  }
+
+  const filterVisible = (items: typeof catalog.manga) =>
+    items.filter((item) => visibleIds.has(item.id));
+
+  const manga = filterVisible(catalog.manga ?? []);
+  const manhwa = filterVisible(catalog.manhwa ?? []);
+  const manhua = filterVisible(catalog.manhua ?? []);
+  const lightNovels = filterVisible(catalog.light_novel ?? []);
+
+  const { data: recentMedia } = await supabase
+    .from("media")
+    .select("id, title, slug, media_type, cover_url, release_year")
+    .order("created_at", { ascending: false })
+    .limit(8);
+
+  const {
+    data: weeklyTop10Data,
+    error: weeklyTop10Error,
+  } = await supabase.rpc("get_weekly_top_10");
+  const weeklyTop10 = weeklyTop10Data as WeeklyTop10Item[] | null;
+
+  return (
+    <main className="min-h-screen bg-[#141414] text-white">
+      <SiteHeader />
+
+      {/* Hero */}
+      <section className="mx-auto max-w-7xl px-6 py-20">
+        <div className="max-w-3xl">
+          <p className="text-sm font-semibold uppercase tracking-[0.25em] text-[#e6a23c]">
+            Your stories. Your collection.
+          </p>
+
+          <h1 className="mt-5 text-5xl font-bold leading-tight md:text-7xl">
+            Every story has a place.
+          </h1>
+
+          <p className="mt-6 max-w-2xl text-lg leading-8 text-gray-400">
+            Discover manga, manhwa, manhua, light novels, and books.
+            Keep track of what you read and find your next favorite story
+            with KakiDoki.
+          </p>
+
+          <div className="mt-9 flex flex-wrap gap-4">
+            <Link
+              href="/explore"
+              className="rounded-lg bg-[#e6a23c] px-7 py-3 font-semibold text-black hover:bg-[#f0b34f]"
+            >
+              Explore Stories
+            </Link>
+
+            {!user && (
+              <Link
+                href="/register"
+                className="rounded-lg border border-white/20 px-7 py-3 hover:bg-white/10"
+              >
+                Join KakiDoki
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-6 pb-16">
+        <div>
+          <p className="text-sm text-[#e6a23c]">COMMUNITY PICKS</p>
+          <h2 className="mt-2 text-2xl font-bold">Weekly Top 10</h2>
+          <p className="mt-2 text-sm text-gray-400">
+            Highest-rated stories from the past seven days.
           </p>
         </div>
-        <span className="shrink-0 text-[10px] text-[#C4B5FD] sm:text-xs">
-          ★ {item.rating}
-        </span>
-      </div>
-    </article>
-  );
-}
 
-function RankingList({ items }: { items: Manga[] }) {
-  return (
-    <ol className="space-y-3">
-      {items.map((item, index) => (
-        <li key={item.id}>
-          <a
-            href={`/manga/${item.title.toLowerCase().replaceAll(" ", "-")}`}
-            className="group flex items-center gap-3"
-          >
-            <span className="w-4 shrink-0 text-sm font-semibold tabular-nums text-[#A78BFA]">
-              {String(index + 1).padStart(2, "0")}
-            </span>
-            <div className="flex h-12 w-9 shrink-0 items-center justify-center rounded bg-[#29282F] text-[8px] font-bold text-white/70">
-              {item.symbol.slice(0, 5)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium text-[#E8E8EC] transition group-hover:text-[#C4B5FD]">
-                {item.title}
-              </p>
-              <p className="mt-1 truncate text-[10px] text-[#85858F]">
-                {item.genre}
-              </p>
-            </div>
-            <span className="shrink-0 text-[10px] text-[#C4B5FD]">
-              ★ {item.rating}
-            </span>
-          </a>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-export default function Home() {
-  const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState<SortTab>("Newest");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [activeGenre, setActiveGenre] = useState("All");
-
-  const filteredManga = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
-    let result = manga.filter((item) => {
-      const matchesSearch =
-        !query ||
-        `${item.title} ${item.author} ${item.genre}`
-          .toLowerCase()
-          .includes(query);
-
-      const matchesGenre =
-        activeGenre === "All" ||
-        item.genre.toLowerCase().includes(activeGenre.toLowerCase());
-
-      return matchesSearch && matchesGenre;
-    });
-
-    if (activeTab === "Top Rated") {
-      result = [...result].sort(
-        (a, b) => Number(b.rating) - Number(a.rating)
-      );
-    } else if (activeTab === "Popular") {
-      result = [...result].sort((a, b) => b.chapters - a.chapters);
-    } else {
-      result = [...result].sort((a, b) => b.year - a.year);
-    }
-
-    return result;
-  }, [search, activeTab, activeGenre]);
-
-  const topRated = [...manga].sort(
-    (a, b) => Number(b.rating) - Number(a.rating)
-  );
-
-  const closeSidebar = () => setSidebarOpen(false);
-
-  return (
-    <main className="min-h-screen bg-[#0D0D0F] text-[#F2F2F4]">
-      {/* Slide-out navigation */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-50">
-          <button
-            aria-label="Close navigation"
-            onClick={closeSidebar}
-            className="absolute inset-0 cursor-default bg-black/70 backdrop-blur-[2px]"
-          />
-          <aside className="absolute inset-y-0 left-0 flex w-[285px] max-w-[85vw] flex-col border-r border-white/10 bg-[#151518] p-6 shadow-2xl">
-            <div className="mb-12 flex items-center justify-between">
-              <a
-                href="#home"
-                onClick={closeSidebar}
-                className="text-xl font-black italic tracking-tight"
+        {weeklyTop10Error ? (
+          <p className="mt-6 text-sm text-red-400">
+            Unable to load this week’s top stories.
+          </p>
+        ) : weeklyTop10 && weeklyTop10.length > 0 ? (
+          <div className="mt-8 flex gap-5 overflow-x-auto pb-4">
+            {weeklyTop10.map((item, index) => (
+              <Link
+                key={item.id}
+                href={`/media/${item.slug}`}
+                className="group relative w-40 shrink-0 sm:w-48"
               >
-                KAKIDOKI
-              </a>
-              <button
-                onClick={closeSidebar}
-                aria-label="Close menu"
-                className="rounded-md px-3 py-2 text-[#A5A5AE] hover:bg-white/10 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
+                <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-[#242424]">
+                  {item.cover_url ? (
+                    <img
+                      src={item.cover_url}
+                      alt={`${item.title} cover`}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-sm text-gray-500">
+                      No cover
+                    </div>
+                  )}
 
-            <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#777780]">
-              Browse
-            </p>
-            <nav className="space-y-1">
-              {[
-                ["⌂", "Home", "#home"],
-                ["⌕", "Discover", "#catalog"],
-                ["▤", "Charts", "#top-rated"],
-                ["☆", "My Library", "#library"],
-              ].map(([icon, label, href]) => (
-                <a
-                  key={label}
-                  href={href}
-                  onClick={closeSidebar}
-                  className="flex items-center gap-4 rounded-lg px-4 py-3 text-sm text-[#B8B8C0] transition hover:bg-[#A78BFA]/10 hover:text-[#C4B5FD]"
-                >
-                  <span className="w-5 text-center text-lg">{icon}</span>
-                  {label}
-                </a>
-              ))}
-            </nav>
+                  <span className="absolute bottom-1 left-2 text-5xl font-black text-white drop-shadow-lg">
+                    {index + 1}
+                  </span>
+                </div>
 
-            <div className="mt-9 border-t border-white/[0.08] pt-6">
-              <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#777780]">
-                Genres
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {genres.map((genre) => (
-                  <button
-                    key={genre}
-                    onClick={() => {
-                      setActiveGenre(genre);
-                      closeSidebar();
-                      document
-                        .getElementById("catalog")
-                        ?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className="rounded-md border border-white/[0.07] px-3 py-2 text-left text-xs text-[#B8B8C0] transition hover:border-[#A78BFA]/50 hover:text-[#C4B5FD]"
-                  >
-                    {genre}
-                  </button>
-                ))}
-              </div>
-            </div>
+                <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-[#e6a23c]">
+                  {item.title}
+                </h3>
 
-            <div className="mt-auto border-t border-white/[0.08] pt-5">
-              <p className="text-sm font-medium">Kakidoki</p>
-              <p className="mt-1 text-xs leading-5 text-[#85858F]">
-                A place to discover, track, and talk about manga.
-              </p>
-            </div>
-          </aside>
-        </div>
-      )}
+                <p className="mt-1 text-xs capitalize text-gray-500">
+                  {item.media_type.replace("_", " ")}
+                  {item.release_year ? ` · ${item.release_year}` : ""}
+                </p>
 
-      {/* Top navigation */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#101012]/95 backdrop-blur-xl">
-        <div className="flex h-[62px] items-center gap-4 px-4 sm:px-6 lg:px-8">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open navigation"
-            className="rounded-md border border-white/[0.1] px-3 py-2 text-lg leading-none text-[#D7D7DD] transition hover:border-[#A78BFA]/50 hover:text-[#C4B5FD]"
-          >
-            ☰
-          </button>
+                <p className="mt-2 text-sm text-[#e6a23c]">
+                  ★ {Number(item.weekly_rating).toFixed(1)}
+                  <span className="ml-1 text-xs text-gray-500">
+                    ({item.weekly_rating_count}{" "}
+                    {item.weekly_rating_count === 1 ? "rating" : "ratings"})
+                  </span>
+                </p>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-6 text-sm text-gray-500">
+            Stories will appear here after they receive ratings this week.
+          </p>
+        )}
+      </section>
 
-          <a
-            href="#home"
-            className="shrink-0 text-lg font-black italic tracking-tight sm:text-xl"
-          >
-            KAKIDOKI
-          </a>
-
-          <div className="relative ml-auto w-full max-w-[520px]">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#777780]">
-              ⌕
-            </span>
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search manga, authors, genres..."
-              className="w-full rounded-md border border-white/[0.1] bg-[#19191D] py-2.5 pl-10 pr-4 text-xs text-white outline-none transition placeholder:text-[#707079] focus:border-[#A78BFA]/60 sm:text-sm"
-            />
-            {search && (
-              <button
-                onClick={() => setSearch("")}
-                aria-label="Clear search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#9999A1] hover:text-white"
-              >
-                ✕
-              </button>
-            )}
+      {/* Recently Added */}
+      <section className="mx-auto max-w-7xl px-6 pb-16">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm text-[#e6a23c]">DISCOVER</p>
+            <h2 className="mt-2 text-2xl font-bold">Recently Added</h2>
           </div>
 
-          <button className="hidden shrink-0 rounded-md border border-white/10 px-4 py-2 text-xs font-medium text-[#D8D8DE] transition hover:border-[#A78BFA]/50 hover:text-[#C4B5FD] sm:block">
-            Sign in
-          </button>
+          <Link href="/explore" className="text-sm text-gray-400 hover:text-white">
+            View all →
+          </Link>
         </div>
-      </header>
 
-      <div
-        id="home"
-        className="mx-auto grid max-w-[1700px] grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_290px] lg:gap-7 lg:px-8"
-      >
-        {/* Main browsing area */}
-        <section className="min-w-0">
-          {/* Featured banner */}
-          <section className="relative mb-6 overflow-hidden rounded-lg border border-white/[0.08] bg-[#19191E] px-6 py-8 sm:px-9 sm:py-10">
-            <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-[#A78BFA]/[0.07] blur-3xl" />
-            <div className="relative max-w-xl">
-              <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#B69AFB]">
-                This week in manga
-              </p>
-              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-                Find your next
-                <br />
-                favorite story.
-              </h1>
-              <p className="mt-3 max-w-md text-xs leading-6 text-[#A0A0A9] sm:text-sm">
-                Explore new releases, revisit community favorites, and keep
-                your reading list growing.
-              </p>
-              <a
-                href="#catalog"
-                className="mt-5 inline-flex rounded-md bg-[#A78BFA] px-5 py-2.5 text-xs font-semibold text-[#17121F] transition hover:bg-[#BDA8FF]"
+        {recentMedia && recentMedia.length > 0 ? (
+          <div className="mt-8 flex gap-4 overflow-x-auto pb-4">
+            {recentMedia.map((item) => (
+              <Link
+                key={item.id}
+                href={`/media/${item.slug}`}
+                className="group w-36 shrink-0 sm:w-44"
               >
-                Explore manga <span className="ml-2">→</span>
-              </a>
-            </div>
-          </section>
-
-          {/* Catalog controls */}
-          <section id="catalog" className="scroll-mt-24">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17171A] p-1">
-                {(["Newest", "Popular", "Top Rated"] as SortTab[]).map(
-                  (tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setActiveTab(tab)}
-                      className={`rounded px-3 py-2 text-[10px] font-semibold transition sm:text-xs ${
-                        activeTab === tab
-                          ? "bg-[#A78BFA]/20 text-[#C4B5FD]"
-                          : "text-[#92929B] hover:text-white"
-                      }`}
-                    >
-                      {tab}
-                    </button>
-                  )
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#777780]">
-                  {filteredManga.length} titles
-                </span>
-                {activeGenre !== "All" && (
-                  <button
-                    onClick={() => setActiveGenre("All")}
-                    className="text-[10px] text-[#B69AFB] hover:text-white"
-                  >
-                    {activeGenre} ×
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {filteredManga.length > 0 ? (
-              <div className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4 sm:gap-x-4 md:grid-cols-5 xl:grid-cols-6">
-                {filteredManga.map((item, index) => (
-                  <MangaCard key={item.id} item={item} index={index} />
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-md border border-white/[0.08] py-16 text-center">
-                <p className="text-sm font-medium">No manga found.</p>
-                <p className="mt-2 text-xs text-[#85858F]">
-                  Try another title, author, or genre.
-                </p>
-                <button
-                  onClick={() => {
-                    setSearch("");
-                    setActiveGenre("All");
-                  }}
-                  className="mt-4 text-xs text-[#B69AFB] hover:text-white"
-                >
-                  Reset filters
-                </button>
-              </div>
-            )}
-          </section>
-
-          {/* Genre shortcuts */}
-          <section className="mt-10">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-sm font-semibold">Browse genres</h2>
-              <span className="text-[10px] text-[#777780]">Explore by mood</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {genres.map((genre) => (
-                <button
-                  key={genre}
-                  onClick={() => {
-                    setActiveGenre(genre);
-                    document
-                      .getElementById("catalog")
-                      ?.scrollIntoView({ behavior: "smooth" });
-                  }}
-                  className={`rounded-md border px-3 py-2 text-[10px] transition ${
-                    activeGenre === genre
-                      ? "border-[#A78BFA]/50 bg-[#A78BFA]/15 text-[#C4B5FD]"
-                      : "border-white/[0.09] bg-[#17171A] text-[#A0A0A9] hover:border-[#A78BFA]/40 hover:text-white"
-                  }`}
-                >
-                  {genre}
-                </button>
-              ))}
-            </div>
-          </section>
-        </section>
-
-        {/* Right information rail */}
-        <aside className="space-y-5">
-          <section
-            id="top-rated"
-            className="scroll-mt-24 rounded-lg border border-white/[0.08] bg-[#141417] p-4"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display text-xs font-bold uppercase tracking-wide">
-                Top rated
-              </h2>
-              <span className="text-[10px] text-[#A78BFA]">All time</span>
-            </div>
-            <RankingList items={topRated.slice(0, 5)} />
-          </section>
-
-          <section className="rounded-lg border border-white/[0.08] bg-[#141417] p-4">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display text-xs font-bold uppercase tracking-wide">
-                Most reviewed
-              </h2>
-              <span className="text-[10px] text-[#A78BFA]">Community</span>
-            </div>
-            <RankingList
-              items={[...manga].sort((a, b) => b.chapters - a.chapters).slice(0, 4)}
-            />
-            <p className="mt-3 border-t border-white/[0.07] pt-3 text-[10px] leading-4 text-[#777780]">
-              Sample ordering for now. Real review counts will come from the
-              community database.
-            </p>
-          </section>
-
-          <section className="rounded-lg border border-white/[0.08] bg-[#141417] p-4">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display text-xs font-bold uppercase tracking-wide">
-                Upcoming
-              </h2>
-              <span className="text-[10px] text-[#A78BFA]">Soon</span>
-            </div>
-            <div className="space-y-3">
-              {upcoming.map((item, index) => (
-                <div key={item.title} className="flex items-start gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-[#24222B] text-xs font-semibold text-[#B69AFB]">
-                    0{index + 1}
-                  </div>
-                  <div className="min-w-0"> 
-                    <p className="text-xs font-medium text-[#E5E5EA]">
-                      {item.title}
-                    </p>
-                    <p className="mt-1 text-[10px] text-[#777780]">
-                      {item.note}
-                    </p>
-                  </div>
+                <div className="aspect-[2/3] overflow-hidden rounded-lg bg-[#242424]">
+                  {item.cover_url ? (
+                    <img
+                      src={item.cover_url}
+                      alt={`${item.title} cover`}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-sm text-gray-500">
+                      No cover
+                    </div>
+                  )}
                 </div>
-              ))}
-            </div>
-          </section>
 
-          <section
-            id="library"
-            className="rounded-lg border border-dashed border-white/[0.12] p-4"
-          >
-            <p className="text-xs font-semibold">Your library</p>
-            <p className="mt-2 text-[11px] leading-5 text-[#85858F]">
-              Your reading list, progress, and favorites will live here once
-              accounts are connected.
-            </p>
-            <span className="mt-3 inline-block text-[10px] text-[#B69AFB]">
-              Coming soon
-            </span>
-          </section>
-        </aside>
-      </div>
+                <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-[#e6a23c]">
+                  {item.title}
+                </h3>
 
-      <footer className="border-t border-white/[0.07] px-5 py-6 text-center text-[10px] text-[#686870]">
-        KAKIDOKI — Made for the love of manga.
+                <p className="mt-1 text-xs capitalize text-gray-500">
+                  {item.media_type.replace("_", " ")}
+                </p>
+                {item.release_year && (
+                  <p className="mt-1 text-xs text-gray-500">
+                    {item.release_year}
+                  </p>
+                )}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-8 text-gray-500">
+            Stories will appear here as the catalog grows.
+          </p>
+        )}
+      </section>
+
+      <MediaShelf
+        title="Manga"
+        href="/explore?type=manga"
+        items={manga ?? []}
+      />
+
+      <MediaShelf
+        title="Manhwa"
+        href="/explore?type=manhwa"
+        items={manhwa ?? []}
+      />
+
+      <MediaShelf
+        title="Manhua"
+        href="/explore?type=manhua"
+        items={manhua ?? []}
+      />
+
+      <MediaShelf
+        title="Light Novels"
+        href="/explore?type=light_novel"
+        items={lightNovels ?? []}
+      />
+
+      <p className="mx-auto max-w-7xl px-6 pb-12 text-xs text-gray-500">
+        Catalog information provided by{" "}
+        <a
+          href="https://www.mangaupdates.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="text-[#e6a23c] hover:underline"
+        >
+          MangaUpdates
+        </a>
+        .
+      </p>
+
+      {/* Footer */}
+      <footer className="border-t border-white/10 px-6 py-8 text-center text-sm text-gray-500">
+        © {new Date().getFullYear()} KakiDoki. All rights reserved.
       </footer>
     </main>
   );

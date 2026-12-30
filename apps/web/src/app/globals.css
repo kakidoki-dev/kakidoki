@@ -80,3 +80,31 @@ button {
 ::-webkit-scrollbar-thumb:hover {
   background: #A78BFA;
 }
+
+.PhoneInput.phone-input {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 0.5rem;
+  background: #141414;
+  padding: 0.75rem;
+}
+
+.PhoneInput.phone-input:focus-within {
+  border-color: #e6a23c;
+}
+
+.PhoneInput.phone-input .PhoneInputCountry {
+  margin-right: 0.25rem;
+}
+
+.PhoneInput.phone-input .PhoneInputInput {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: white;
+  font: inherit;
+}

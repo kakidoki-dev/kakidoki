@@ -1,6 +1,7 @@
 
 import type { Metadata } from "next";
 import { Manrope, DM_Sans } from "next/font/google";
+import "react-phone-number-input/style.css";
 import "./globals.css";
 
 const manrope = Manrope({

@@ -1,0 +1,615 @@
+
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "../../../lib/supabase/server";
+
+export async function submitReview(formData: FormData) {
+  const mediaId = String(formData.get("mediaId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const rating = Number(formData.get("rating"));
+  const reviewText = String(formData.get("reviewText") ?? "").trim();
+  const containsSpoilers = formData.get("containsSpoilers") === "on";
+
+  if (!mediaId || !slug || !Number.isFinite(rating)) {
+    redirect(`/media/${slug}?error=Invalid review details`);
+  }
+
+  if (
+    rating < 0.5 ||
+    rating > 5 ||
+    rating * 2 !== Math.round(rating * 2)
+  ) {
+    redirect(`/media/${slug}?error=Rating must be between 0.5 and 5`);
+  }
+
+  if (reviewText.length > 2000) {
+    redirect(`/media/${slug}?error=Review is too long`);
+  }
+
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  // Check whether this user already reviewed this media.
+  const { data: existingReview, error: lookupError } = await supabase
+    .from("reviews")
+    .select("id, spoiler_locked, spoiler_pending_review")
+    .eq("user_id", user.id)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  if (lookupError) {
+    redirect(`/media/${slug}?error=Unable to check existing review`);
+  }
+
+  let error;
+
+  if (existingReview) {
+    // Update only editable review fields.
+    const result = await supabase
+      .from("reviews")
+      .update({
+        rating,
+        review_text: reviewText || null,
+        contains_spoilers:
+          existingReview.spoiler_locked || existingReview.spoiler_pending_review
+          ? true
+          : containsSpoilers,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", existingReview.id)
+      .eq("user_id", user.id);
+
+    error = result.error;
+  } else {
+    // Create a new review owned by the authenticated user.
+    const result = await supabase
+      .from("reviews")
+      .insert({
+        user_id: user.id,
+        media_id: mediaId,
+        rating,
+        review_text: reviewText || null,
+        contains_spoilers: containsSpoilers,
+        updated_at: new Date().toISOString(),
+      });
+
+    error = result.error;
+  }
+
+  if (error) {
+    redirect(`/media/${slug}?error=${encodeURIComponent(error.message)}`);
+  }
+
+  revalidatePath(`/media/${slug}`);
+  redirect(`/media/${slug}?review=success`);
+}
+
+
+
+export async function deleteReview(formData: FormData) {
+  const mediaId = String(formData.get("mediaId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const returnToDashboard = formData.get("returnTo") === "dashboard";
+
+  if (!mediaId || !slug) {
+    redirect("/dashboard");
+  }
+
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent("/dashboard")}`);
+  }
+
+  const { error } = await supabase
+    .from("reviews")
+    .delete()
+    .eq("media_id", mediaId)
+    .eq("user_id", user.id);
+
+  if (error) {
+    redirect(
+      returnToDashboard
+        ? `/dashboard?reviewError=${encodeURIComponent(error.message)}`
+        : `/media/${slug}?error=${encodeURIComponent(error.message)}`
+    );
+  }
+
+  revalidatePath(`/media/${slug}`);
+  revalidatePath("/dashboard");
+
+  redirect(
+    returnToDashboard
+      ? "/dashboard"
+      : `/media/${slug}?review=deleted`
+  );
+}
+
+export async function toggleReviewReaction(formData: FormData) {
+  const mediaId = String(formData.get("mediaId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const reviewId = String(formData.get("reviewId") ?? "");
+  const reactionType = String(formData.get("reactionType") ?? "");
+  const reactionTypes = ["heart", "sad", "funny", "angry"];
+
+  if (
+    !mediaId ||
+    !reviewId ||
+    !/^[a-zA-Z0-9-]+$/.test(slug) ||
+    !reactionTypes.includes(reactionType)
+  ) {
+    redirect("/explore");
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
+  }
+
+  const { data: media } = await supabase
+    .from("media")
+    .select("id")
+    .eq("id", mediaId)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  const { data: review } = await supabase
+    .from("reviews")
+    .select("id, user_id")
+    .eq("id", reviewId)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  if (!media || !review || review.user_id === user.id) {
+    redirect(`/media/${slug}?error=Unable%20to%20react%20to%20this%20review`);
+  }
+
+  const { data: existingReaction, error: lookupError } = await supabase
+    .from("review_reactions")
+    .select("id, reaction_type")
+    .eq("review_id", reviewId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (lookupError) {
+    redirect(`/media/${slug}?error=Unable%20to%20load%20your%20reaction`);
+  }
+
+  let error;
+
+  if (existingReaction?.reaction_type === reactionType) {
+    const result = await supabase
+      .from("review_reactions")
+      .delete()
+      .eq("id", existingReaction.id)
+      .eq("user_id", user.id);
+
+    error = result.error;
+  } else {
+    const result = await supabase.from("review_reactions").upsert(
+      {
+        review_id: reviewId,
+        user_id: user.id,
+        reaction_type: reactionType,
+      },
+      { onConflict: "review_id,user_id" }
+    );
+
+    error = result.error;
+  }
+
+  if (error) {
+    redirect(`/media/${slug}?error=${encodeURIComponent(error.message)}`);
+  }
+
+  revalidatePath(`/media/${slug}`);
+  redirect(`/media/${slug}#review-${reviewId}`);
+}
+
+export async function reportUnmarkedSpoiler(formData: FormData) {
+  const mediaId = String(formData.get("mediaId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const reviewId = String(formData.get("reviewId") ?? "");
+
+  if (!mediaId || !reviewId || !/^[a-zA-Z0-9-]+$/.test(slug)) {
+    redirect("/explore");
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
+  }
+
+  const { data: media } = await supabase
+    .from("media")
+    .select("id")
+    .eq("id", mediaId)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  const { data: review } = await supabase
+    .from("reviews")
+    .select("id, user_id, contains_spoilers")
+    .eq("id", reviewId)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  if (
+    !media ||
+    !review ||
+    review.user_id === user.id ||
+    review.contains_spoilers
+  ) {
+    redirect(`/media/${slug}`);
+  }
+
+  const { error } = await supabase.from("review_reports").insert({
+    review_id: reviewId,
+    reporter_id: user.id,
+    reason: "unmarked_spoiler",
+  });
+
+  if (error && error.code !== "23505") {
+    redirect(`/media/${slug}?error=${encodeURIComponent(error.message)}`);
+  }
+
+  revalidatePath(`/media/${slug}`);
+  redirect(`/media/${slug}#review-${reviewId}`);
+}
+
+export async function flagReviewForModeration(formData: FormData) {
+  const mediaId = String(formData.get("mediaId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const reviewId = String(formData.get("reviewId") ?? "");
+
+  if (!mediaId || !reviewId || !/^[a-zA-Z0-9-]+$/.test(slug)) {
+    redirect("/explore");
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
+  }
+
+  const { data: moderator } = await supabase
+    .from("review_moderators")
+    .select("user_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!moderator) {
+    redirect("/dashboard");
+  }
+
+  const { data: media } = await supabase
+    .from("media")
+    .select("id")
+    .eq("id", mediaId)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  const { data: review } = await supabase
+    .from("reviews")
+    .select("id, user_id, contains_spoilers")
+    .eq("id", reviewId)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  if (!media || !review || review.user_id === user.id || review.contains_spoilers) {
+    redirect(`/media/${slug}`);
+  }
+
+  const { error } = await supabase.rpc("flag_review_for_moderation", {
+    p_review_id: reviewId,
+  });
+
+  if (error) {
+    redirect(`/media/${slug}?error=${encodeURIComponent(error.message)}`);
+  }
+
+  revalidatePath(`/media/${slug}`);
+  revalidatePath("/moderation/reports");
+  redirect(`/media/${slug}#review-${reviewId}`);
+}
+
+export async function moderateSpoilerReport(formData: FormData) {
+  const reportId = String(formData.get("reportId") ?? "");
+  const decision = String(formData.get("decision") ?? "");
+
+  if (!reportId || (decision !== "confirmed" && decision !== "rejected")) {
+    redirect("/moderation/reports");
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const { data: moderator } = await supabase
+    .from("review_moderators")
+    .select("user_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!moderator) {
+    redirect("/dashboard");
+  }
+
+  const { error } = await supabase.rpc("moderate_spoiler_report", {
+    p_report_id: reportId,
+    p_decision: decision,
+  });
+
+  if (error) {
+    redirect(
+      `/moderation/reports?error=${encodeURIComponent(error.message)}`
+    );
+  }
+
+  revalidatePath("/moderation/reports");
+  revalidatePath("/media/[slug]", "page");
+  redirect("/moderation/reports?updated=true");
+}
+
+export async function saveReadingLog(formData: FormData) {
+  const mediaId = String(formData.get("mediaId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const status = String(formData.get("status") ?? "");
+  const currentChapter = Number(formData.get("currentChapter") ?? 0);
+
+  const totalChapterInput = String(
+    formData.get("totalChapters") ?? ""
+  ).trim();
+
+  const totalChapters =
+    totalChapterInput === "" ? null : Number(totalChapterInput);
+
+  const allowedStatuses = [
+    "reading",
+    "completed",
+    "on_hold",
+    "dropped",
+    "plan_to_read",
+  ];
+
+  if (
+    !mediaId ||
+    !slug ||
+    !allowedStatuses.includes(status) ||
+    !Number.isFinite(currentChapter) ||
+    currentChapter < 0 ||
+    (totalChapters !== null &&
+      (!Number.isFinite(totalChapters) || totalChapters < 0)) ||
+    (totalChapters !== null && currentChapter > totalChapters)
+  ) {
+    redirect(`/media/${slug}?library=invalid`);
+  }
+
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
+  }
+
+  // Verify that the media ID actually belongs to this slug.
+  const { data: media } = await supabase
+    .from("media")
+    .select("id")
+    .eq("id", mediaId)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (!media) {
+    redirect("/explore");
+  }
+
+  // Preserve the original started date when updating an entry.
+  const { data: existingLog } = await supabase
+    .from("reading_logs")
+    .select("started_at")
+    .eq("user_id", user.id)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  const today = new Date().toISOString().split("T")[0];
+
+  const startedAt =
+    existingLog?.started_at ??
+    (status !== "plan_to_read" ? today : null);
+
+  const { error } = await supabase
+    .from("reading_logs")
+    .upsert(
+      {
+        user_id: user.id,
+        media_id: mediaId,
+        status,
+        current_chapter: currentChapter,
+        total_chapters: totalChapters,
+        started_at: startedAt,
+        completed_at: status === "completed" ? today : null,
+        updated_at: new Date().toISOString(),
+      },
+      {
+        onConflict: "user_id,media_id",
+      }
+    );
+
+  if (error) {
+    redirect(`/media/${slug}?library=error`);
+  }
+
+  revalidatePath(`/media/${slug}`);
+  revalidatePath("/dashboard");
+
+  redirect(`/media/${slug}?library=saved`);
+}
+
+export async function deleteReadingLog(formData: FormData) {
+  const mediaId = String(formData.get("mediaId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+
+  if (!mediaId || !slug) {
+    redirect("/explore");
+  }
+
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
+  }
+
+  const { data: media } = await supabase
+    .from("media")
+    .select("id")
+    .eq("id", mediaId)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (!media) {
+    redirect("/explore");
+  }
+
+  const { error } = await supabase
+    .from("reading_logs")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("media_id", mediaId);
+
+  if (error) {
+    redirect(`/media/${slug}?library=error`);
+  }
+
+  revalidatePath(`/media/${slug}`);
+  revalidatePath("/dashboard");
+
+  redirect(`/media/${slug}?library=removed`);
+}
+
+
+
+export async function updateReadingLogFromDashboard(
+  formData: FormData
+) {
+  const mediaId = String(formData.get("mediaId") ?? "");
+  const status = String(formData.get("status") ?? "");
+  const currentChapter = Number(
+    formData.get("currentChapter") ?? 0
+  );
+
+  const totalInput = String(
+    formData.get("totalChapters") ?? ""
+  ).trim();
+
+  const totalChapters =
+    totalInput === "" ? null : Number(totalInput);
+
+  const allowedStatuses = [
+    "reading",
+    "completed",
+    "on_hold",
+    "dropped",
+    "plan_to_read",
+  ];
+
+  if (
+    !mediaId ||
+    !allowedStatuses.includes(status) ||
+    !Number.isFinite(currentChapter) ||
+    currentChapter < 0 ||
+    (totalChapters !== null &&
+      (!Number.isFinite(totalChapters) || totalChapters < 0)) ||
+    (totalChapters !== null &&
+      currentChapter > totalChapters)
+  ) {
+    redirect("/dashboard?library=invalid");
+  }
+
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  // Find the user's existing reading log.
+  const { data: existingLog } = await supabase
+    .from("reading_logs")
+    .select("id, started_at")
+    .eq("user_id", user.id)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  if (!existingLog) {
+    redirect("/dashboard?library=not-found");
+  }
+
+  const today = new Date().toISOString().split("T")[0];
+
+  const startedAt =
+    existingLog.started_at ??
+    (status !== "plan_to_read" ? today : null);
+
+  const { error } = await supabase
+    .from("reading_logs")
+    .update({
+      status,
+      current_chapter: currentChapter,
+      total_chapters: totalChapters,
+      started_at: startedAt,
+      completed_at:
+        status === "completed" ? today : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", user.id)
+    .eq("media_id", mediaId);
+
+  if (error) {
+    redirect("/dashboard?library=error");
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/media/[slug]", "page");
+
+  redirect("/dashboard?library=updated");
+}
