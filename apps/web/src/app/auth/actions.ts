@@ -39,7 +39,7 @@ export async function register(formData: FormData) {
   }
 
   if (data.session) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   redirect(`/verify-email?email=${encodeURIComponent(email)}`);
@@ -73,7 +73,7 @@ export async function verifySignupCode(formData: FormData) {
   }
 
   revalidatePath("/", "layout");
-  redirect("/dashboard");
+  redirect("/");
 }
 
 export async function resendSignupCode(formData: FormData) {

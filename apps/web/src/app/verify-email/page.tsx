@@ -54,7 +54,7 @@ export default async function VerifyEmailPage({
             placeholder="000000"
             aria-label="Six-digit verification code"
             required
-            className="w-full rounded-lg border border-white/10 bg-[#141414] p-4 text-center text-2xl tracking-[0.5em] outline-none focus:border-[#e6a23c]"
+            className="mx-auto block w-full max-w-sm rounded-lg border border-white/10 bg-[#141414] p-4 text-center text-2xl tracking-[0.5em] outline-none focus:border-[#e6a23c]"
           />
 
           <FormSubmitButton
