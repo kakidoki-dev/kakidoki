@@ -25,7 +25,7 @@ export default async function VerifyEmailPage({
           </Link>
           <h1 className="mt-8 text-2xl font-semibold">Verify your email</h1>
           <p className="mt-2 text-sm text-gray-400">
-            Enter the six-digit code sent to {email || "your email address"}.
+            Enter the eight-digit code sent to {email || "your email address"}.
           </p>
         </div>
 
@@ -48,10 +48,10 @@ export default async function VerifyEmailPage({
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            placeholder="000000"
-            aria-label="Six-digit verification code"
+            pattern="[0-9]{8}"
+            maxLength={8}
+            placeholder="00000000"
+            aria-label="Eight-digit verification code"
             required
             className="w-full rounded-lg border border-white/10 bg-[#141414] p-4 text-center text-2xl tracking-[0.5em] outline-none focus:border-[#e6a23c]"
           />
