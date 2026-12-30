@@ -13,9 +13,10 @@ export default async function VerifyEmailPage({
     email?: string;
     error?: string;
     success?: string;
+    sentAt?: string;
   }>;
 }) {
-  const { email = "", error, success } = await searchParams;
+  const { email = "", error, success, sentAt } = await searchParams;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#141414] px-6 text-white">
@@ -65,7 +66,11 @@ export default async function VerifyEmailPage({
           </FormSubmitButton>
         </form>
 
-        <ResendCodeTimer action={resendSignupCode} email={email} />
+        <ResendCodeTimer
+          action={resendSignupCode}
+          email={email}
+          resendKey={sentAt}
+        />
 
         <p className="text-center text-sm text-gray-400">
           Already verified?{" "}

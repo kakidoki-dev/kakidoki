@@ -103,7 +103,7 @@ export async function resendSignupCode(formData: FormData) {
   }
 
   redirect(
-    `/verify-email?email=${encodeURIComponent(email)}&success=resent`
+    `/verify-email?email=${encodeURIComponent(email)}&success=resent&sentAt=${Date.now()}`
   );
 }
 
