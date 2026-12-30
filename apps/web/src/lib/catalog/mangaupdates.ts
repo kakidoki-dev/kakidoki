@@ -61,7 +61,7 @@ const feedTypes: FeedType[] = [
 ];
 
 const catalogPageSize = 25;
-const homeShelfSize = 8;
+const homeShelfSize = catalogPageSize;
 
 async function getRankedIds(sourceType: string): Promise<string[]> {
   const response = await fetch(
@@ -333,7 +333,7 @@ const getCatalog = unstable_cache(
       ])
     ) as Record<string, CatalogShelfItem[]>;
   },
-  ["mangaupdates-automatic-home-catalog-v6"],
+  ["mangaupdates-automatic-home-catalog-v7"],
   { revalidate: 60 * 60 * 24 }
 );
 

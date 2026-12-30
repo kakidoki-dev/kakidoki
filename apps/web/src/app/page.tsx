@@ -16,6 +16,20 @@ type WeeklyTop10Item = {
   weekly_rating_count: number;
 };
 
+function pickRandomItems<T>(items: T[], count: number): T[] {
+  const shuffled = [...items];
+
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[swapIndex]] = [
+      shuffled[swapIndex],
+      shuffled[index],
+    ];
+  }
+
+  return shuffled.slice(0, count);
+}
+
 export default async function HomePage() {
   const supabase = await createClient();
 
@@ -61,10 +75,13 @@ export default async function HomePage() {
   const filterVisible = (items: typeof catalog.manga) =>
     items.filter((item) => visibleIds.has(item.id));
 
-  const manga = filterVisible(catalog.manga ?? []);
-  const manhwa = filterVisible(catalog.manhwa ?? []);
-  const manhua = filterVisible(catalog.manhua ?? []);
-  const lightNovels = filterVisible(catalog.light_novel ?? []);
+  const manga = pickRandomItems(filterVisible(catalog.manga ?? []), 8);
+  const manhwa = pickRandomItems(filterVisible(catalog.manhwa ?? []), 8);
+  const manhua = pickRandomItems(filterVisible(catalog.manhua ?? []), 8);
+  const lightNovels = pickRandomItems(
+    filterVisible(catalog.light_novel ?? []),
+    8
+  );
 
   const { data: recentMedia } = await supabase
     .from("media")
