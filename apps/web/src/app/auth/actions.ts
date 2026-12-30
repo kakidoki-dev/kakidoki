@@ -49,10 +49,10 @@ export async function verifySignupCode(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const token = String(formData.get("token") ?? "").replace(/\D/g, "");
 
-  if (!email || !/^\d{8}$/.test(token)) {
+  if (!email || !/^\d{6}$/.test(token)) {
     redirect(
       `/verify-email?email=${encodeURIComponent(email)}&error=${encodeURIComponent(
-        "Enter the eight-digit code from your email."
+        "Enter the six-digit code from your email."
       )}`
     );
   }

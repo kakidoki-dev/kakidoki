@@ -7,21 +7,24 @@ type FormSubmitButtonProps = {
   children: ReactNode;
   pendingText: string;
   className?: string;
+  disabled?: boolean;
 };
 
 export default function FormSubmitButton({
   children,
   pendingText,
   className = "",
+  disabled = false,
 }: FormSubmitButtonProps) {
   const { pending } = useFormStatus();
+  const isDisabled = pending || disabled;
 
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={isDisabled}
       aria-live="polite"
-      className={`${className} disabled:cursor-wait disabled:opacity-70`}
+      className={`${className} disabled:cursor-not-allowed disabled:opacity-50`}
     >
       <span className="inline-flex items-center justify-center gap-2">
         {pending && (
