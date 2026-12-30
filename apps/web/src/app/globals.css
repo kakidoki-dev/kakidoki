@@ -108,3 +108,8 @@ button {
   color: white;
   font: inherit;
 }
+
+html.kakidoki-navigating,
+html.kakidoki-navigating * {
+  cursor: progress !important;
+}

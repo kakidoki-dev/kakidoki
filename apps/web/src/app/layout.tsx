@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Manrope, DM_Sans } from "next/font/google";
 import "react-phone-number-input/style.css";
 import "./globals.css";
+import NavigationCursor from "@/components/navigation-cursor";
 
 const manrope = Manrope({
   variable: "--font-manrope",
@@ -34,6 +35,7 @@ export default function RootLayout({
       <body
         className={`${manrope.variable} ${dmSans.variable} antialiased`}
       >
+        <NavigationCursor />
         {children}
       </body>
     </html>
