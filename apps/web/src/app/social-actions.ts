@@ -6,6 +6,7 @@ import {
   blockedLanguageMessage,
   hasBlockedLanguage,
 } from "../lib/blocked-language";
+import { reportKinds, reportReasons, type ReportKind } from "../lib/reports";
 import { postColumn, type PostTarget } from "../lib/social";
 import { createClient } from "../lib/supabase/server";
 import { isUuid } from "../lib/uuid";
@@ -115,6 +116,83 @@ export async function setFollow(formData: FormData) {
   }
 
   revalidatePath(path);
+  revalidatePath("/notifications");
+  revalidatePath("/profile/[username]/follows", "page");
+}
+
+export async function setBlock(formData: FormData) {
+  const profileId = String(formData.get("profileId") ?? "");
+  const username = String(formData.get("username") ?? "");
+  if (!isUuid(profileId) || !/^\w{3,24}$/.test(username)) redirect("/");
+
+  const path = `/profile/${username}`;
+  const { supabase, user } = await signedIn(path);
+  const { error } =
+    formData.get("block") === "true"
+      ? await supabase
+          .from("user_blocks")
+          .insert({ blocker_id: user.id, blocked_id: profileId })
+      : await supabase
+          .from("user_blocks")
+          .delete()
+          .eq("blocker_id", user.id)
+          .eq("blocked_id", profileId);
+
+  if (error && error.code !== "23505") {
+    console.error("Blocking failed:", error.message);
+    fail(path, "Unable to change this block. Please try again.");
+  }
+
+  // Their posts can be on any page.
+  revalidatePath("/", "layout");
+}
+
+export async function reportPost(formData: FormData) {
+  const kind = String(formData.get("kind") ?? "") as ReportKind;
+  const postId = String(formData.get("postId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const reason = String(formData.get("reason") ?? "");
+
+  if (
+    !reportKinds.includes(kind) ||
+    !isUuid(postId) ||
+    (kind !== "list" && !/^[a-zA-Z0-9-]+$/.test(slug))
+  ) {
+    redirect("/");
+  }
+
+  const path = kind === "list" ? `/lists/${postId}` : `/media/${slug}`;
+  const { supabase, user } = await signedIn(path);
+  if (!Object.hasOwn(reportReasons, reason)) {
+    fail(path, "Choose what’s wrong with the post first.");
+  }
+
+  const { error } = await supabase
+    .from("post_reports")
+    .insert({ [`${kind}_id`]: postId, reporter_id: user.id, reason });
+
+  if (error && error.code !== "23505") {
+    console.error("Reporting failed:", error.message);
+    fail(path, "Unable to send your report. Please try again.");
+  }
+
+  revalidatePath(path);
+}
+
+export async function resolvePostReport(formData: FormData) {
+  const path = "/moderation/reports";
+  const { supabase } = await signedIn(path);
+
+  // The database checks that the caller is a moderator.
+  const { error } = await supabase.rpc("resolve_post_report", {
+    p_kind: String(formData.get("kind") ?? ""),
+    p_post_id: String(formData.get("postId") ?? ""),
+    p_remove: formData.get("remove") === "true",
+  });
+  if (error) fail(path, error.message);
+
+  revalidatePath("/", "layout");
+  redirect(`${path}?updated=true`);
 }
 
 export async function markNotificationsRead(before: string) {

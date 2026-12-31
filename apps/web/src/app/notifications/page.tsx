@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import Avatar from "../../components/avatar";
+import FollowButton from "../../components/follow-button";
 import MarkRead from "../../components/mark-read";
 import MuteButton from "../../components/mute-button";
 import SiteHeader from "../../components/site-header";
@@ -15,6 +16,9 @@ type Notification = {
   review_id: string | null;
   comment_id: string | null;
   list_id: string | null;
+  // Missing until the matching migration has run.
+  actor_id?: string;
+  following?: boolean;
   username: string;
   display_name: string | null;
   avatar_url: string | null;
@@ -73,8 +77,8 @@ export default async function NotificationsPage() {
       <SiteHeader />
       {newest && <MarkRead before={newest} />}
 
-      <div className="mx-auto max-w-2xl px-6 py-12">
-        <h1 className="text-4xl font-bold">Notifications</h1>
+      <div className="mx-auto max-w-2xl px-6 py-8 sm:py-12">
+        <h1 className="text-3xl sm:text-4xl font-bold">Notifications</h1>
         <p className="mt-3 text-ink-muted">
           Reactions, replies, list likes and new followers. Mute a review or
           comment to stop hearing about it.
@@ -90,7 +94,7 @@ export default async function NotificationsPage() {
 
               return (
                 <li
-                  key={`${item.kind}-${postId ?? item.list_id}`}
+                  key={`${item.kind}-${postId ?? item.list_id ?? item.username}`}
                   className={`flex items-start gap-4 border-l-4 p-4 ${
                     item.unread ? "border-l-accent" : "border-l-transparent"
                   }`}
@@ -121,6 +125,15 @@ export default async function NotificationsPage() {
                       )}
                     </div>
                   </div>
+                  {item.kind === "follow" && item.actor_id && (
+                    <FollowButton
+                      profileId={item.actor_id}
+                      username={item.username}
+                      isFollowing={Boolean(item.following)}
+                      followsMe
+                      compact
+                    />
+                  )}
                 </li>
               );
             })}

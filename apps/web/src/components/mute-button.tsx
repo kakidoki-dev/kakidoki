@@ -21,7 +21,7 @@ export default function MuteButton({
       <input type="hidden" name="mute" value={String(!isMuted)} />
       <FormSubmitButton
         pendingText="Saving..."
-        className="text-sm text-ink-muted hover:text-ink hover:underline"
+        className="py-1.5 text-sm text-ink-muted hover:text-ink hover:underline"
       >
         {isMuted ? "🔕 Muted. Unmute" : `Mute this ${target}`}
       </FormSubmitButton>

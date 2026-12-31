@@ -5,10 +5,11 @@ import {
 } from "../app/media/[slug]/community-actions";
 import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
-import { loadPostExtras } from "../lib/social";
+import { loadMyReports, loadPostExtras } from "../lib/social";
 import { noReactions, summarizeReactions } from "../lib/reactions";
 import FormSubmitButton from "./form-submit-button";
 import PostReplies from "./post-replies";
+import ReportButton from "./report-button";
 import ReviewReactionPicker from "./review-reaction-picker";
 
 type Props = { mediaId: string; slug: string };
@@ -105,6 +106,7 @@ async function ReaderDiscussion({
     { data: authors },
     { data: reactions, error: reactionsError },
     extras,
+    reported,
   ] =
     visible.length > 0
       ? await Promise.all([
@@ -117,8 +119,9 @@ async function ReaderDiscussion({
             .select("comment_id, user_id, reaction_type")
             .in("comment_id", commentIds),
           loadPostExtras(supabase, "comment", commentIds, userId),
+          loadMyReports(supabase, "comment", commentIds),
         ])
-      : [{ data: [] }, { data: [], error: null }, null];
+      : [{ data: [] }, { data: [], error: null }, null, null];
   const reactionsByComment = summarizeReactions(
     (reactions ?? []).map((row) => ({
       targetId: row.comment_id,
@@ -244,26 +247,37 @@ async function ReaderDiscussion({
                           isModerator={Boolean(moderator)}
                           isOwn={comment.user_id === userId}
                           isMuted={extras.muted.has(comment.id)}
+                          reported={extras.reported}
                         />
                       )}
-                      {(comment.user_id === userId || moderator) && (
-                        <form action={deleteChapterComment} className="mt-2">
-                          <input type="hidden" name="mediaId" value={mediaId} />
-                          <input type="hidden" name="slug" value={slug} />
-                          <input
-                            type="hidden"
-                            name="commentId"
-                            value={comment.id}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-4">
+                        {(comment.user_id === userId || moderator) && (
+                          <form action={deleteChapterComment}>
+                            <input type="hidden" name="mediaId" value={mediaId} />
+                            <input type="hidden" name="slug" value={slug} />
+                            <input
+                              type="hidden"
+                              name="commentId"
+                              value={comment.id}
+                            />
+                            <FormSubmitButton
+                              pendingText="Deleting..."
+                              confirmMessage="Delete this comment? This can’t be undone."
+                              className="py-1.5 text-xs text-danger hover:underline"
+                            >
+                              Delete
+                            </FormSubmitButton>
+                          </form>
+                        )}
+                        {reported && comment.user_id !== userId && (
+                          <ReportButton
+                            kind="comment"
+                            postId={comment.id}
+                            slug={slug}
+                            isReported={reported.has(comment.id)}
                           />
-                          <FormSubmitButton
-                            pendingText="Deleting..."
-                            confirmMessage="Delete this comment? This can’t be undone."
-                            className="text-xs text-danger hover:underline"
-                          >
-                            Delete
-                          </FormSubmitButton>
-                        </form>
-                      )}
+                        )}
+                      </div>
                     </li>
                   );
                 })}

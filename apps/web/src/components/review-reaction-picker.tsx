@@ -1,7 +1,13 @@
 "use client";
 
-import { startTransition, useOptimistic, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import {
+  startTransition,
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+} from "react";
+import type { MouseEvent } from "react";
 import {
   reportUnmarkedSpoiler,
   toggleReaction,
@@ -58,9 +64,9 @@ export default function ReviewReactionPicker({
   const [open, setOpen] = useState(false);
   const [showCounts, setShowCounts] = useState(false);
   const [status, setStatus] = useState("");
-  const pressTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
-  const longPressTriggered = useRef(false);
+  const picker = useRef<HTMLDivElement>(null);
+  const pointerType = useRef("mouse");
 
   function keepMenuOpen() {
     if (closeTimer.current !== null) {
@@ -80,31 +86,24 @@ export default function ReviewReactionPicker({
     }, 300);
   }
 
-  function clearPressTimer() {
-    if (pressTimer.current !== null) {
-      window.clearTimeout(pressTimer.current);
-      pressTimer.current = null;
+  // Without a mouse there is no hovering, so a tap or Enter opens the choices.
+  function handleMainClick(event: MouseEvent<HTMLButtonElement>) {
+    const byKeyboard = event.detail === 0;
+    if (pointerType.current === "mouse" && !byKeyboard) {
+      react(primaryType);
+    } else {
+      setOpen((shown) => !shown);
     }
   }
 
-  function handlePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (event.pointerType !== "touch") return;
-
-    longPressTriggered.current = false;
-    pressTimer.current = window.setTimeout(() => {
-      longPressTriggered.current = true;
-      setOpen(true);
-    }, 500);
-  }
-
-  function handleHeartClick() {
-    // A long press opens the menu, so the tap that ends it doesn't count.
-    if (longPressTriggered.current) {
-      longPressTriggered.current = false;
-      return;
-    }
-    react(primaryType);
-  }
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!picker.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
 
   function react(type: ReactionType) {
     setOpen(false);
@@ -157,8 +156,9 @@ export default function ReviewReactionPicker({
               : `Reactions to your ${target} will show here`}
           </p>
         ) : (
-          /* Heart button and hover/long-press reaction picker */
+          /* Heart button, with the choices on hover or tap */
           <div
+            ref={picker}
             className="relative inline-flex"
             onPointerEnter={(event) => {
               if (event.pointerType === "mouse") keepMenuOpen();
@@ -172,12 +172,10 @@ export default function ReviewReactionPicker({
               aria-label={`${displayedOption.label} reaction`}
               aria-expanded={open}
               aria-controls={`reaction-menu-${reviewId}`}
-              onPointerDown={handlePointerDown}
-              onPointerUp={clearPressTimer}
-              onPointerCancel={clearPressTimer}
-              onPointerLeave={clearPressTimer}
-              onContextMenu={(event) => event.preventDefault()}
-              onClick={handleHeartClick}
+              onPointerDown={(event) => {
+                pointerType.current = event.pointerType;
+              }}
+              onClick={handleMainClick}
               aria-pressed={myReaction !== null}
               className={`rounded-full border px-3 py-1.5 text-sm text-ink-soft hover:border-ink/30 ${
                 myReaction ? "border-accent bg-accent/15" : "border-ink/10"
@@ -190,8 +188,6 @@ export default function ReviewReactionPicker({
               <div
                 id={`reaction-menu-${reviewId}`}
                 role="menu"
-                onPointerEnter={keepMenuOpen}
-                onPointerLeave={scheduleMenuClose}
                 className="absolute bottom-full left-0 z-10 pb-2"
               >
                 <div className="flex gap-1 rounded-lg border border-ink/10 bg-surface p-2 shadow-lg">
@@ -203,7 +199,9 @@ export default function ReviewReactionPicker({
                       aria-label={label}
                       title={label}
                       onClick={() => react(type)}
-                      className="rounded px-2 py-2 hover:bg-ink/10"
+                      className={`h-10 w-10 rounded text-lg hover:bg-ink/10 ${
+                        type === myReaction ? "bg-accent/20" : ""
+                      }`}
                     >
                       {emoji}
                     </button>

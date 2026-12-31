@@ -2,20 +2,26 @@ import Link from "next/link";
 import { setFollow } from "../app/social-actions";
 import FormSubmitButton from "./form-submit-button";
 
-const base = "rounded-lg px-5 py-2 font-semibold";
-const filled = `${base} bg-accent text-black hover:bg-accent-hover`;
-
 export default function FollowButton({
   profileId,
   username,
   isFollowing,
-  isSignedIn,
+  followsMe = false,
+  isSignedIn = true,
+  compact = false,
 }: {
   profileId: string;
   username: string;
   isFollowing: boolean;
-  isSignedIn: boolean;
+  followsMe?: boolean;
+  isSignedIn?: boolean;
+  compact?: boolean;
 }) {
+  const base = `rounded-lg font-semibold whitespace-nowrap ${
+    compact ? "px-3 py-1.5 text-sm" : "px-5 py-2"
+  }`;
+  const filled = `${base} bg-accent text-black hover:bg-accent-hover`;
+
   if (!isSignedIn) {
     return (
       <Link
@@ -40,7 +46,7 @@ export default function FollowButton({
             : filled
         }
       >
-        {isFollowing ? "Unfollow" : "Follow"}
+        {isFollowing ? "Unfollow" : followsMe ? "Follow back" : "Follow"}
       </FormSubmitButton>
     </form>
   );

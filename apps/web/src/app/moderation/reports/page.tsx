@@ -4,7 +4,30 @@ import { redirect } from "next/navigation";
 import SiteHeader from "../../../components/site-header";
 import { getCurrentUser } from "../../../lib/supabase/current-user";
 import { createClient } from "../../../lib/supabase/server";
+import { reportReasons } from "../../../lib/reports";
+import { resolvePostReport } from "../../social-actions";
 import { moderateSpoilerReport } from "../../media/[slug]/actions";
+
+type PostReport = {
+  kind: "comment" | "reply" | "list";
+  post_id: string;
+  reports: number;
+  reasons: string[];
+  first_reported_at: string;
+  author_id: string;
+  username: string;
+  display_name: string | null;
+  body: string;
+  title: string | null;
+  slug: string | null;
+  anchor: string | null;
+};
+
+const kindLabels = {
+  comment: "Chapter comment",
+  reply: "Reply",
+  list: "List",
+};
 
 export default async function ModerationReportsPage({
   searchParams,
@@ -29,11 +52,18 @@ export default async function ModerationReportsPage({
     redirect("/dashboard");
   }
 
-  const { data: reports } = await supabase
-    .from("review_reports")
-    .select("id, review_id, reporter_id, reason, created_at")
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
+  const [{ data: reports }, postResult] = await Promise.all([
+    supabase
+      .from("review_reports")
+      .select("id, review_id, reporter_id, reason, created_at")
+      .eq("status", "pending")
+      .order("created_at", { ascending: false }),
+    supabase.rpc("open_post_reports"),
+  ]);
+  if (postResult.error) {
+    console.error("Could not load post reports:", postResult.error.message);
+  }
+  const postReports = (postResult.data ?? []) as PostReport[];
 
   const reportRows = reports ?? [];
   const reviewIds = [...new Set(reportRows.map((report) => report.review_id))];
@@ -80,10 +110,7 @@ export default async function ModerationReportsPage({
       <SiteHeader />
 
       <section className="mx-auto max-w-4xl px-6 py-10">
-        <h1 className="text-3xl font-bold">Pending spoiler reports</h1>
-        <p className="mt-2 text-sm text-ink-muted">
-          A different moderator must review moderator flags.
-        </p>
+        <h1 className="text-3xl font-bold">Reports</h1>
 
         {(error || updated === "true") && (
           <p
@@ -98,12 +125,102 @@ export default async function ModerationReportsPage({
           </p>
         )}
 
+        <h2 className="mt-10 text-xl font-bold">
+          Comments, replies and lists
+        </h2>
+        {postReports.length === 0 ? (
+          <p className="mt-4 rounded-xl border border-ink/10 bg-surface p-5 text-ink-muted">
+            {postResult.error
+              ? "These reports can’t be loaded right now."
+              : "There are no reported posts."}
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-4">
+            {postReports.map((report) => (
+              <li
+                key={report.post_id}
+                className="rounded-xl border border-ink/10 bg-surface p-5"
+              >
+                <p className="text-sm text-ink-muted">
+                  {kindLabels[report.kind]} by{" "}
+                  <Link
+                    href={`/profile/${report.username}`}
+                    className="font-semibold text-ink hover:text-accent-ink"
+                  >
+                    {report.display_name || report.username}
+                  </Link>{" "}
+                  · {Number(report.reports)}{" "}
+                  {Number(report.reports) === 1 ? "report" : "reports"} since{" "}
+                  {new Date(report.first_reported_at).toLocaleDateString()}
+                </p>
+                <p className="mt-2 text-sm font-semibold text-accent-ink">
+                  {report.reasons
+                    .map((reason) => reportReasons[reason] ?? reason)
+                    .join(", ")}
+                </p>
+                <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-ink-soft">
+                  {report.body}
+                </p>
+                <Link
+                  href={
+                    report.kind === "list"
+                      ? `/lists/${report.post_id}`
+                      : `/media/${report.slug}#${report.anchor}`
+                  }
+                  className="mt-3 inline-block text-sm text-accent-ink hover:underline"
+                >
+                  {report.title ? `See it on ${report.title}` : "Open the list"}
+                </Link>
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <form action={resolvePostReport}>
+                    <input type="hidden" name="kind" value={report.kind} />
+                    <input type="hidden" name="postId" value={report.post_id} />
+                    <input type="hidden" name="remove" value="true" />
+                    <FormSubmitButton
+                      pendingText="Removing..."
+                      confirmMessage={`Remove this ${report.kind}? This can’t be undone.`}
+                      className="rounded-lg border border-red-500/40 px-4 py-2 font-semibold text-danger hover:bg-red-500/10"
+                    >
+                      Remove {report.kind}
+                    </FormSubmitButton>
+                  </form>
+                  {report.author_id === user.id ? (
+                    <p className="self-center text-sm text-ink-faint">
+                      This is your own post, so another moderator must decide
+                      whether to keep it.
+                    </p>
+                  ) : (
+                    <form action={resolvePostReport}>
+                      <input type="hidden" name="kind" value={report.kind} />
+                      <input
+                        type="hidden"
+                        name="postId"
+                        value={report.post_id}
+                      />
+                      <FormSubmitButton
+                        pendingText="Saving..."
+                        className="rounded-lg border border-ink/20 px-4 py-2 hover:bg-ink/5"
+                      >
+                        Keep it
+                      </FormSubmitButton>
+                    </form>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <h2 className="mt-12 text-xl font-bold">Review spoilers</h2>
+        <p className="mt-2 text-sm text-ink-muted">
+          A different moderator must review moderator flags.
+        </p>
         {reportRows.length === 0 ? (
-          <p className="mt-8 rounded-xl border border-ink/10 bg-surface p-5 text-ink-muted">
+          <p className="mt-4 rounded-xl border border-ink/10 bg-surface p-5 text-ink-muted">
             There are no pending reports.
           </p>
         ) : (
-          <div className="mt-8 space-y-4">
+          <div className="mt-4 space-y-4">
             {reportRows.map((report) => {
               const review = reviewById.get(report.review_id);
               const item = review ? mediaById.get(review.media_id) : null;
@@ -145,7 +262,7 @@ export default async function ModerationReportsPage({
                       Another moderator must review this report.
                     </p>
                   ) : (
-                    <div className="mt-5 flex gap-3">
+                    <div className="mt-5 flex flex-wrap gap-3">
                       <form action={moderateSpoilerReport}>
                         <input
                           type="hidden"

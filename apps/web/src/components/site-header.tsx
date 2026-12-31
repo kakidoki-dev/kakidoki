@@ -3,14 +3,15 @@ import { Suspense } from "react";
 import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
 import { logout } from "../app/auth/actions";
+import Dropdown from "./dropdown";
 import FormSubmitButton from "./form-submit-button";
 import HeaderSearch from "./header-search";
 import ThemeToggle from "./theme-toggle";
 
 export default function SiteHeader() {
   return (
-    <header className="sticky top-0 z-50 border-b border-ink/10 bg-canvas/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-6 py-4">
+    <header className="relative z-50 border-b border-ink/10 bg-canvas/95 backdrop-blur md:sticky md:top-0">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-3 px-4 py-3 sm:px-6 md:gap-x-8 md:py-4">
         <Link href="/" className="text-2xl font-bold text-accent-ink">
           KakiDoki
         </Link>
@@ -19,16 +20,19 @@ export default function SiteHeader() {
           <HeaderSearch />
         </div>
 
-        <nav className="flex items-center gap-6 text-sm">
-          <Link href="/" className="hidden hover:text-accent-ink sm:inline">
+        <nav className="flex items-center gap-2 text-sm sm:gap-4 md:gap-6">
+          <Link href="/" className="hidden hover:text-accent-ink md:inline">
             Home
           </Link>
-          <Link href="/explore" className="hover:text-accent-ink">
+          <Link
+            href="/explore"
+            className="hidden hover:text-accent-ink md:inline"
+          >
             Explore
           </Link>
           <Link
             href="/lists"
-            className="hidden hover:text-accent-ink sm:inline"
+            className="hidden hover:text-accent-ink md:inline"
           >
             Lists
           </Link>
@@ -57,13 +61,13 @@ async function AccountMenu() {
   if (!user) {
     return (
       <>
-        <Link href="/login" className="hover:text-accent-ink">
+        <Link href="/login" className="px-1 py-2 hover:text-accent-ink">
           Log in
         </Link>
 
         <Link
           href="/register"
-          className="rounded-lg bg-accent px-4 py-2 font-semibold text-black hover:bg-accent-hover"
+          className="rounded-lg bg-accent px-3 py-2 font-semibold text-black hover:bg-accent-hover"
         >
           Register
         </Link>
@@ -128,7 +132,7 @@ async function AccountMenu() {
           )}
         </Link>
       )}
-      <details className="relative">
+      <Dropdown className="relative">
         <summary
           aria-label="Open account menu"
           className="flex h-10 w-10 cursor-pointer list-none items-center justify-center overflow-hidden rounded-full border border-ink/20 bg-raised [&::-webkit-details-marker]:hidden"
@@ -188,7 +192,7 @@ async function AccountMenu() {
             </form>
           </div>
         </div>
-      </details>
+      </Dropdown>
     </>
   );
 }

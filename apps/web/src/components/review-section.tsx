@@ -439,6 +439,7 @@ export default async function ReviewSection({
                     isModerator={Boolean(moderator)}
                     isOwn={review.user_id === user.id}
                     isMuted={extras.muted.has(review.id)}
+                    reported={extras.reported}
                   />
                 )}
               </article>

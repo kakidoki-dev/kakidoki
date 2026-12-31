@@ -192,7 +192,7 @@ export default async function ExplorePage({
             open={wantedTags.length + avoidedTags.length > 0}
             className="md:col-span-full"
           >
-            <summary className="w-fit cursor-pointer text-sm text-ink-muted hover:text-ink">
+            <summary className="w-fit cursor-pointer py-2 text-sm text-ink-muted hover:text-ink">
               Mood, pace and content filters
             </summary>
             <div className="mt-4 grid gap-6 rounded-xl border border-ink/10 bg-surface p-5 md:grid-cols-3">

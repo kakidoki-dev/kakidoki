@@ -49,7 +49,7 @@ function cleanSynopsis(value: string | null) {
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
     .replace(/<br\s*\/?>|<\/p>|<\/div>/gi, "\n")
     .replace(/<[^>]*>/g, " ")
-    .replace(/\[([^\]]+)\]\((?:https?:\/\/|www\.)[^)]+\)/gi, "$1")
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|www\.|\/)[^)]+\)/gi, "$1")
     .replace(/https?:\/\/\S+|www\.\S+/gi, "")
     .replace(/&nbsp;|&#160;/gi, " ")
     .replace(/&amp;/gi, "&")
@@ -174,8 +174,8 @@ export default async function MediaPage({
           </p>
         )}
 
-        <section className="mt-8 grid gap-10 md:grid-cols-[280px_1fr]">
-          <div className="self-start overflow-hidden rounded-xl bg-raised">
+        <section className="mt-8 grid gap-6 md:grid-cols-[280px_1fr] md:gap-10">
+          <div className="mx-auto w-48 self-start overflow-hidden rounded-xl bg-raised md:w-auto">
             {media.cover_url ? (
               <img
                 src={media.cover_url}
@@ -194,10 +194,10 @@ export default async function MediaPage({
               {mediaType}
             </p>
 
-            <h1 className="mt-3 text-4xl font-bold">{media.title}</h1>
+            <h1 className="mt-3 break-words text-3xl font-bold sm:text-4xl">{media.title}</h1>
 
             {media.alternative_titles.length > 0 && (
-              <p className="mt-3 text-sm text-ink-faint">
+              <p className="mt-3 line-clamp-3 text-sm text-ink-faint md:line-clamp-none">
                 Also known as: {media.alternative_titles.join(", ")}
               </p>
             )}
