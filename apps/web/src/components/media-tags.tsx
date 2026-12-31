@@ -56,7 +56,7 @@ export default async function MediaTags({
 
       {warnings.length > 0 && (
         <details className="mt-4">
-          <summary className="w-fit cursor-pointer text-sm text-ink-muted hover:text-ink">
+          <summary className="w-fit cursor-pointer py-1.5 text-sm text-ink-muted hover:text-ink">
             Content warnings ({warnings.length}), may hint at the plot
           </summary>
           <ul className="mt-3 flex flex-wrap gap-2">
@@ -71,7 +71,7 @@ export default async function MediaTags({
 
       {user && (
         <details className="mt-4">
-          <summary className="w-fit cursor-pointer text-sm font-semibold text-accent-ink">
+          <summary className="w-fit cursor-pointer py-1.5 text-sm font-semibold text-accent-ink">
             {mine.size > 0 ? "Change your tags" : "Add your tags"}
           </summary>
           <form action={saveMediaTags} className="mt-4 space-y-5">

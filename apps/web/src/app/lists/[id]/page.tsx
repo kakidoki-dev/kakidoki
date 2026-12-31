@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import Avatar from "../../../components/avatar";
 import FormSubmitButton from "../../../components/form-submit-button";
+import ReportButton from "../../../components/report-button";
 import SiteHeader from "../../../components/site-header";
+import { loadMyReports } from "../../../lib/social";
 import { getCurrentUser } from "../../../lib/supabase/current-user";
 import { createClient } from "../../../lib/supabase/server";
 import { deleteList, setListLike } from "../actions";
@@ -40,14 +42,17 @@ export default async function ListPage({ params, searchParams }: ListPageProps) 
 
   const { list, stories } = found;
   const isOwner = user?.id === list.user_id;
-  const { data: moderator } =
+  const [{ data: moderator }, reported] =
     user && !isOwner
-      ? await supabase
-          .from("review_moderators")
-          .select("user_id")
-          .eq("user_id", user.id)
-          .maybeSingle()
-      : { data: null };
+      ? await Promise.all([
+          supabase
+            .from("review_moderators")
+            .select("user_id")
+            .eq("user_id", user.id)
+            .maybeSingle(),
+          loadMyReports(supabase, "list", [list.id]),
+        ])
+      : [{ data: null }, null];
   const owner = list.display_name || list.username;
   const likes = `${list.likes} ${Number(list.likes) === 1 ? "like" : "likes"}`;
 
@@ -66,7 +71,7 @@ export default async function ListPage({ params, searchParams }: ListPageProps) 
         )}
 
         <header className="mt-6 border-b border-ink/10 pb-8">
-          <h1 className="break-words text-4xl font-bold">{list.title}</h1>
+          <h1 className="break-words text-3xl font-bold sm:text-4xl">{list.title}</h1>
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-muted">
             <Link
               href={`/profile/${list.username}`}
@@ -129,6 +134,13 @@ export default async function ListPage({ params, searchParams }: ListPageProps) 
                   Delete list
                 </FormSubmitButton>
               </form>
+            )}
+            {reported && (
+              <ReportButton
+                kind="list"
+                postId={list.id}
+                isReported={reported.has(list.id)}
+              />
             )}
           </div>
         </header>

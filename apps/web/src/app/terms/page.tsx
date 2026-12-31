@@ -37,6 +37,7 @@ const sections: [string, string[]][] = [
   [
     "Moderation",
     [
+      "You can report comments, replies and lists that break these rules, and block readers you don’t want to deal with.",
       "Moderators can label spoilers and remove comments, replies and lists. We may also remove other content or close accounts that break these terms.",
     ],
   ],

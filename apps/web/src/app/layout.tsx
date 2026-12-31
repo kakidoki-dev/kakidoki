@@ -5,6 +5,7 @@ import { Manrope, DM_Sans } from "next/font/google";
 import "react-phone-number-input/style.css";
 import "./globals.css";
 import { Suspense } from "react";
+import MobileNav from "@/components/mobile-nav";
 import NavigationProgress from "@/components/navigation-progress";
 
 const manrope = Manrope({
@@ -50,12 +51,13 @@ export default function RootLayout({
           <NavigationProgress />
         </Suspense>
         {children}
-        <footer className="border-t border-ink/10 bg-canvas px-6 py-8 text-center text-sm text-ink-faint">
+        <footer className="border-t border-ink/10 bg-canvas px-6 pb-24 pt-8 text-center text-sm text-ink-faint md:pb-8">
           © {new Date().getFullYear()} KakiDoki. All rights reserved. ·{" "}
           <Link href="/terms" className="hover:text-ink hover:underline">
             Terms and Conditions
           </Link>
         </footer>
+        <MobileNav />
       </body>
     </html>
   );

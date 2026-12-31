@@ -3,6 +3,7 @@ import { addReply, deleteReply } from "../app/social-actions";
 import type { PostTarget, Reply } from "../lib/social";
 import FormSubmitButton from "./form-submit-button";
 import MuteButton from "./mute-button";
+import ReportButton from "./report-button";
 
 // Folded by default: replies to a spoiler review can hold spoilers too.
 export default function PostReplies({
@@ -14,6 +15,7 @@ export default function PostReplies({
   isModerator,
   isOwn,
   isMuted,
+  reported,
 }: {
   target: PostTarget;
   postId: string;
@@ -23,6 +25,8 @@ export default function PostReplies({
   isModerator: boolean;
   isOwn: boolean;
   isMuted: boolean;
+  // Null when reporting isn't available.
+  reported: Set<string> | null;
 }) {
   const post = (
     <>
@@ -35,7 +39,7 @@ export default function PostReplies({
   return (
     <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
       <details className="min-w-0 flex-1">
-        <summary className="w-fit cursor-pointer text-sm text-ink-muted hover:text-ink">
+        <summary className="w-fit cursor-pointer py-1.5 text-sm text-ink-muted hover:text-ink">
           {replies.length === 0
             ? "Reply"
             : `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
@@ -60,19 +64,29 @@ export default function PostReplies({
               <p className="mt-1 whitespace-pre-wrap break-words leading-6 text-ink-soft">
                 {reply.body}
               </p>
-              {(reply.userId === readerId || isModerator) && (
-                <form action={deleteReply}>
-                  {post}
-                  <input type="hidden" name="replyId" value={reply.id} />
-                  <FormSubmitButton
-                    pendingText="Deleting..."
-                    confirmMessage="Delete this reply? This can’t be undone."
-                    className="text-xs text-danger hover:underline"
-                  >
-                    Delete
-                  </FormSubmitButton>
-                </form>
-              )}
+              <div className="mt-1 flex flex-wrap items-center gap-x-4">
+                {(reply.userId === readerId || isModerator) && (
+                  <form action={deleteReply}>
+                    {post}
+                    <input type="hidden" name="replyId" value={reply.id} />
+                    <FormSubmitButton
+                      pendingText="Deleting..."
+                      confirmMessage="Delete this reply? This can’t be undone."
+                      className="py-1.5 text-xs text-danger hover:underline"
+                    >
+                      Delete
+                    </FormSubmitButton>
+                  </form>
+                )}
+                {reported && reply.userId !== readerId && (
+                  <ReportButton
+                    kind="reply"
+                    postId={reply.id}
+                    slug={slug}
+                    isReported={reported.has(reply.id)}
+                  />
+                )}
+              </div>
             </li>
           ))}
         </ul>

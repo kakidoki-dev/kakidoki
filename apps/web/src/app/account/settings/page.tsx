@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BlockButton from "../../../components/block-button";
 import FormSubmitButton from "../../../components/form-submit-button";
 import { redirect } from "next/navigation";
 import { getShowAdultContent } from "../../../lib/adult-content";
@@ -23,7 +24,22 @@ export default async function AccountSettingsPage({
 
   if (!user) redirect("/login");
 
-  const showAdultContent = await getShowAdultContent(supabase);
+  const [showAdultContent, { data: blocks, error: blocksError }] =
+    await Promise.all([
+      getShowAdultContent(supabase),
+      supabase
+        .from("user_blocks")
+        .select("blocked_id")
+        .order("created_at", { ascending: false }),
+    ]);
+  const blockedIds = (blocks ?? []).map((row) => row.blocked_id);
+  const { data: blocked } =
+    blockedIds.length > 0
+      ? await supabase
+          .from("profiles")
+          .select("id, username, display_name")
+          .in("id", blockedIds)
+      : { data: [] };
 
   const successMessages: Record<string, string> = {
     email: "Check the confirmation email Supabase sent before using your new email.",
@@ -117,6 +133,44 @@ export default async function AccountSettingsPage({
             </FormSubmitButton>
           </form>
         </section>
+
+        {!blocksError && (
+          <section
+            id="blocked"
+            className="mt-6 rounded-xl border border-ink/10 bg-surface p-6"
+          >
+            <h2 className="text-xl font-semibold">Blocked readers</h2>
+            {blocked && blocked.length > 0 ? (
+              <ul className="mt-3 divide-y divide-ink/10">
+                {blocked.map((person) => (
+                  <li
+                    key={person.id}
+                    className="flex items-center justify-between gap-3 py-3"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">
+                        {person.display_name || person.username}
+                      </span>
+                      <span className="block truncate text-sm text-ink-muted">
+                        @{person.username}
+                      </span>
+                    </span>
+                    <BlockButton
+                      profileId={person.id}
+                      username={person.username}
+                      isBlocked
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-ink-muted">
+                You haven’t blocked anyone. You can block a reader from their
+                profile.
+              </p>
+            )}
+          </section>
+        )}
 
         <section className="mt-6 rounded-xl border border-ink/10 bg-surface p-6">
           <h2 className="text-xl font-semibold">Change password</h2>

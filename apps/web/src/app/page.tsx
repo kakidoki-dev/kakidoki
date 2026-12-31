@@ -232,7 +232,7 @@ async function RecentlyAdded() {
           <h2 className="mt-2 text-2xl font-bold">Recently Added</h2>
         </div>
 
-        <Link href="/explore" className="text-sm text-ink-muted hover:text-ink">
+        <Link href="/explore" className="py-2 text-sm text-ink-muted hover:text-ink">
           View all →
         </Link>
       </div>

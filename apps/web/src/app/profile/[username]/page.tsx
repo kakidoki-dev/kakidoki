@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import Avatar from "../../../components/avatar";
+import BlockButton from "../../../components/block-button";
 import FollowButton from "../../../components/follow-button";
 import ListCard, { type ListCardData } from "../../../components/list-card";
 import RatingChart from "../../../components/rating-chart";
@@ -20,7 +21,7 @@ import { createClient } from "../../../lib/supabase/server";
 
 type PublicProfilePageProps = {
   params: Promise<{ username: string }>;
-  searchParams: Promise<{ updated?: string }>;
+  searchParams: Promise<{ updated?: string; error?: string }>;
 };
 
 type Media = {
@@ -62,7 +63,7 @@ export default async function PublicProfilePage({
   params,
   searchParams,
 }: PublicProfilePageProps) {
-  const [{ username }, { updated }, supabase, user] = await Promise.all([
+  const [{ username }, { updated, error: actionError }, supabase, user] = await Promise.all([
     params,
     searchParams,
     createClient(),
@@ -72,6 +73,43 @@ export default async function PublicProfilePage({
   if (!profile) notFound();
 
   const isOwnProfile = user?.id === profile.id;
+
+  const { data: block, error: blockError } =
+    user && !isOwnProfile
+      ? await supabase.rpc("block_state", { p_user_id: profile.id })
+      : { data: "none", error: null };
+  if (block === "blocked_by_me") {
+    return (
+      <BlockedProfile username={profile.username}>
+        <p className="mt-3 text-ink-muted">
+          You blocked this reader. You don’t see each other’s reviews,
+          comments, replies or lists.
+        </p>
+        <div className="mt-6 flex justify-center">
+          <BlockButton
+            profileId={profile.id}
+            username={profile.username}
+            isBlocked
+          />
+        </div>
+      </BlockedProfile>
+    );
+  }
+  if (block === "blocked_me") {
+    // Moderators still need to reach the profile.
+    const { data: moderator } = await supabase
+      .from("review_moderators")
+      .select("user_id")
+      .eq("user_id", user!.id)
+      .maybeSingle();
+    if (!moderator) {
+      return (
+        <BlockedProfile username={profile.username}>
+          <p className="mt-3 text-ink-muted">This profile isn’t available.</p>
+        </BlockedProfile>
+      );
+    }
+  }
 
   // The database returns null for reading the owner hasn't shared.
   const [
@@ -132,6 +170,7 @@ export default async function PublicProfilePage({
     followers: number;
     following: number;
     followed_by_me: boolean;
+    follows_me?: boolean;
   } | null;
   const receivedTotal = Object.values(received).reduce((a, b) => a + b, 0);
 
@@ -212,7 +251,7 @@ export default async function PublicProfilePage({
       <SiteHeader />
 
       {/* Banner */}
-      <div className="relative h-56 overflow-hidden bg-raised">
+      <div className="relative h-40 overflow-hidden bg-raised sm:h-56">
         {banner ? (
           <img
             src={banner}
@@ -226,23 +265,24 @@ export default async function PublicProfilePage({
       </div>
 
       <div className="relative mx-auto -mt-20 max-w-6xl px-6 pb-16">
-        <header className="flex flex-wrap items-end gap-5">
+        <header className="flex flex-col items-start gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:gap-5">
           <Avatar
             name={displayName}
             url={profile.avatar_url}
-            className="h-32 w-32 text-5xl ring-4 ring-canvas"
+            className="h-28 w-28 text-5xl ring-4 sm:h-32 sm:w-32 ring-canvas"
           />
-          <div className="min-w-0 flex-1 pb-1">
-            <h1 className="break-words text-4xl font-bold">{displayName}</h1>
+          <div className="min-w-0 max-w-full flex-1 pb-1">
+            <h1 className="break-words text-3xl sm:text-4xl font-bold">{displayName}</h1>
             <p className="mt-1 text-sm text-ink-soft">
               @{profile.username} · Member since{" "}
               {formatDate(profile.created_at, { month: "long", year: "numeric" })}
+              {follows?.follows_me && " · Follows you"}
             </p>
             {follows && (
-              <p className="mt-2 flex gap-5 text-sm text-ink-soft">
+              <p className="mt-1 flex gap-5 text-sm text-ink-soft">
                 <Link
                   href={`/profile/${profile.username}/follows`}
-                  className="hover:text-accent-ink"
+                  className="py-1.5 hover:text-accent-ink"
                 >
                   <span className="font-bold">
                     {follows.followers.toLocaleString("en-US")}
@@ -251,7 +291,7 @@ export default async function PublicProfilePage({
                 </Link>
                 <Link
                   href={`/profile/${profile.username}/follows?show=following`}
-                  className="hover:text-accent-ink"
+                  className="py-1.5 hover:text-accent-ink"
                 >
                   <span className="font-bold">
                     {follows.following.toLocaleString("en-US")}
@@ -269,15 +309,33 @@ export default async function PublicProfilePage({
               Edit profile
             </Link>
           )}
-          {!isOwnProfile && follows && (
-            <FollowButton
-              profileId={profile.id}
-              username={profile.username}
-              isFollowing={follows.followed_by_me}
-              isSignedIn={Boolean(user)}
-            />
+          {!isOwnProfile && (
+            <div className="flex gap-3">
+              {follows && block !== "blocked_me" && (
+                <FollowButton
+                  profileId={profile.id}
+                  username={profile.username}
+                  isFollowing={follows.followed_by_me}
+                  followsMe={follows.follows_me}
+                  isSignedIn={Boolean(user)}
+                />
+              )}
+              {user && !blockError && (
+                <BlockButton
+                  profileId={profile.id}
+                  username={profile.username}
+                  isBlocked={false}
+                />
+              )}
+            </div>
           )}
         </header>
+
+        {actionError && (
+          <p role="alert" className="mt-6 rounded-lg bg-red-500/10 p-3 text-sm text-danger">
+            {actionError}
+          </p>
+        )}
 
         {updated === "true" && isOwnProfile && (
           <p role="status" className="mt-6 rounded-lg bg-green-500/10 p-3 text-sm text-success">
@@ -579,6 +637,24 @@ export default async function PublicProfilePage({
             )}
           </aside>
         </div>
+      </div>
+    </main>
+  );
+}
+
+function BlockedProfile({
+  username,
+  children,
+}: {
+  username: string;
+  children: ReactNode;
+}) {
+  return (
+    <main className="min-h-screen bg-canvas text-ink">
+      <SiteHeader />
+      <div className="mx-auto max-w-lg px-6 py-20 text-center">
+        <h1 className="break-words text-2xl font-bold">@{username}</h1>
+        {children}
       </div>
     </main>
   );

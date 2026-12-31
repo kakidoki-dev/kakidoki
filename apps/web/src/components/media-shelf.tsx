@@ -23,7 +23,7 @@ export default function MediaShelf({
     <section className="mx-auto max-w-7xl px-6 pb-12">
       <div className="mb-5 flex items-center justify-between">
         <h2 className="text-2xl font-bold">{title}</h2>
-        <Link href={href} className="text-sm text-ink-muted hover:text-ink">
+        <Link href={href} className="py-2 text-sm text-ink-muted hover:text-ink">
           View all →
         </Link>
       </div>

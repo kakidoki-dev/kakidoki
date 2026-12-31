@@ -8,7 +8,7 @@ function Heading({ title, href }: { title: string; href: string }) {
   return (
     <div className="mb-5 flex items-end justify-between border-b border-ink/15 pb-3">
       <h2 className="text-2xl font-bold">{title}</h2>
-      <Link href={href} className="text-sm text-ink-muted hover:text-ink">
+      <Link href={href} className="py-2 text-sm text-ink-muted hover:text-ink">
         More →
       </Link>
     </div>
