@@ -8,6 +8,7 @@ import FollowButton from "../../../components/follow-button";
 import ListCard, { type ListCardData } from "../../../components/list-card";
 import RatingChart from "../../../components/rating-chart";
 import { SpoilerReviewText } from "../../../components/review-spoiler-controls";
+import ShowMore from "../../../components/show-more";
 import SiteHeader from "../../../components/site-header";
 import {
   profileBadges,
@@ -437,11 +438,11 @@ export default async function PublicProfilePage({
                 }
               >
                 {lists.length > 0 ? (
-                  <div className="grid gap-8 sm:grid-cols-2">
+                  <ShowMore label="lists" className="grid gap-8 sm:grid-cols-2">
                     {lists.map((list) => (
                       <ListCard key={list.id} list={list} showOwner={false} />
                     ))}
-                  </div>
+                  </ShowMore>
                 ) : (
                   <p className="text-sm text-ink-muted">
                     You haven’t made any lists yet.
@@ -464,7 +465,7 @@ export default async function PublicProfilePage({
                   </Link>
                 </div>
               ) : reviews.length > 0 ? (
-                <div className="space-y-4">
+                <ShowMore label="reviews" className="space-y-4">
                   {reviews.map((review) => {
                     const media = mediaMap.get(review.media_id);
 
@@ -513,7 +514,7 @@ export default async function PublicProfilePage({
                       </article>
                     );
                   })}
-                </div>
+                </ShowMore>
               ) : (
                 <p className="text-sm text-ink-muted">
                   {isOwnProfile
@@ -616,7 +617,11 @@ export default async function PublicProfilePage({
 
             {activity.length > 0 && (
               <Section title="Recent activity">
-                <ul className="space-y-4 text-sm">
+                <ShowMore
+                  as="ul"
+                  label="recent activity"
+                  className="space-y-4 text-sm"
+                >
                   {activity.map((item) => (
                     <li key={item.key}>
                       <span className="text-ink-muted">{item.verb} </span>
@@ -632,7 +637,7 @@ export default async function PublicProfilePage({
                       </span>
                     </li>
                   ))}
-                </ul>
+                </ShowMore>
               </Section>
             )}
           </aside>
