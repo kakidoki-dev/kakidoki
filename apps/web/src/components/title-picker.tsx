@@ -14,10 +14,13 @@ const small =
 // Sends the chosen stories, in order, as repeated "mediaId" fields.
 export default function TitlePicker({
   initial,
+  library = [],
   max,
   label,
 }: {
   initial: PickedTitle[];
+  // Offered until the reader types something; searching covers every story.
+  library?: PickedTitle[];
   max: number;
   label: string;
 }) {
@@ -56,9 +59,10 @@ export default function TitlePicker({
   }, [search]);
 
   const current = results?.query === search ? results.titles : null;
-  const choices = (current ?? []).filter(
-    (title) => !picked.some((item) => item.id === title.id)
-  );
+  const notPicked = (title: PickedTitle) =>
+    !picked.some((item) => item.id === title.id);
+  const choices = (current ?? []).filter(notPicked);
+  const fromLibrary = library.filter(notPicked);
 
   const add = (title: PickedTitle) => {
     setPicked((items) => [...items, title]);
@@ -110,21 +114,19 @@ export default function TitlePicker({
               Explore and it will show up here.
             </p>
           ) : (
-            <ul>
-              {choices.map((title) => (
-                <li key={title.id}>
-                  <button
-                    type="button"
-                    onClick={() => add(title)}
-                    className="flex w-full items-center gap-3 rounded p-2 text-left text-sm hover:bg-ink/10"
-                  >
-                    <Cover url={title.cover_url} />
-                    {title.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <Choices titles={choices} onPick={add} />
           )}
+        </div>
+      )}
+
+      {search.length < 2 && !isFull && fromLibrary.length > 0 && (
+        <div className="mt-2 rounded-lg border border-ink/10 bg-surface p-2">
+          <p className="p-2 text-xs font-semibold text-ink-muted">
+            From your library
+          </p>
+          <div className="max-h-72 overflow-y-auto">
+            <Choices titles={fromLibrary} onPick={add} />
+          </div>
         </div>
       )}
 
@@ -175,6 +177,31 @@ export default function TitlePicker({
         </ol>
       )}
     </div>
+  );
+}
+
+function Choices({
+  titles,
+  onPick,
+}: {
+  titles: PickedTitle[];
+  onPick: (title: PickedTitle) => void;
+}) {
+  return (
+    <ul>
+      {titles.map((title) => (
+        <li key={title.id}>
+          <button
+            type="button"
+            onClick={() => onPick(title)}
+            className="flex w-full items-center gap-3 rounded p-2 text-left text-sm hover:bg-ink/10"
+          >
+            <Cover url={title.cover_url} />
+            {title.title}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

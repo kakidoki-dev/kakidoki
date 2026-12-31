@@ -26,11 +26,11 @@ const themeScript = `try{if(localStorage.getItem("kakidoki:theme")==="light")doc
 
 export const metadata: Metadata = {
   title: {
-    default: "KakiDoki — Discover Manga",
+    default: "KakiDoki — Discover Stories",
     template: "%s | KakiDoki",
   },
   description:
-    "Discover manga, track your reading journey, and connect with the community.",
+    "Discover stories, track your reading journey, and connect with the community.",
 };
 
 export default function RootLayout({

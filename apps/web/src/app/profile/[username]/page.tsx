@@ -5,11 +5,13 @@ import { cache, type ReactNode } from "react";
 import Avatar from "../../../components/avatar";
 import BlockButton from "../../../components/block-button";
 import FollowButton from "../../../components/follow-button";
+import FormSubmitButton from "../../../components/form-submit-button";
 import ListCard, { type ListCardData } from "../../../components/list-card";
 import RatingChart from "../../../components/rating-chart";
 import { SpoilerReviewText } from "../../../components/review-spoiler-controls";
 import ShowMore from "../../../components/show-more";
 import SiteHeader from "../../../components/site-header";
+import { deleteReadingLog } from "../../media/[slug]/actions";
 import {
   profileBadges,
   ratingBars,
@@ -420,6 +422,24 @@ export default async function PublicProfilePage({
                           label={`Progress in ${story.title}`}
                         />
                       ) : null}
+                      {isOwnProfile && (
+                        <form action={deleteReadingLog}>
+                          <input type="hidden" name="slug" value={story.slug} />
+                          <input
+                            type="hidden"
+                            name="username"
+                            value={profile.username}
+                          />
+                          <FormSubmitButton
+                            pendingText="Removing..."
+                            confirmMessage={`Remove ${story.title} from your library? Your progress on it will be deleted.`}
+                            className="py-1.5 text-sm text-danger hover:underline"
+                          >
+                            Remove
+                            <span className="sr-only"> {story.title}</span>
+                          </FormSubmitButton>
+                        </form>
+                      )}
                     </li>
                   ))}
                 </ul>

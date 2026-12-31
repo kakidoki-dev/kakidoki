@@ -474,10 +474,14 @@ export async function saveReadingLog(formData: FormData) {
 }
 
 export async function deleteReadingLog(formData: FormData) {
-  const mediaId = String(formData.get("mediaId") ?? "");
   const slug = String(formData.get("slug") ?? "");
+  // Set when removing from the reader's own profile, to stay on that page.
+  const username = String(formData.get("username") ?? "");
+  const profilePath = /^\w{3,24}$/.test(username)
+    ? `/profile/${username}`
+    : null;
 
-  if (!mediaId || !slug) {
+  if (!/^[a-zA-Z0-9-]+$/.test(slug)) {
     redirect("/explore");
   }
 
@@ -488,13 +492,14 @@ export async function deleteReadingLog(formData: FormData) {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
+    redirect(
+      `/login?next=${encodeURIComponent(profilePath ?? `/media/${slug}`)}`
+    );
   }
 
   const { data: media } = await supabase
     .from("media")
     .select("id")
-    .eq("id", mediaId)
     .eq("slug", slug)
     .maybeSingle();
 
@@ -506,14 +511,23 @@ export async function deleteReadingLog(formData: FormData) {
     .from("reading_logs")
     .delete()
     .eq("user_id", user.id)
-    .eq("media_id", mediaId);
+    .eq("media_id", media.id);
 
   if (error) {
-    redirect(`/media/${slug}?library=error`);
+    redirect(
+      profilePath
+        ? `${profilePath}?error=${encodeURIComponent("Unable to remove that story. Please try again.")}`
+        : `/media/${slug}?library=error`
+    );
   }
 
   revalidatePath(`/media/${slug}`);
   revalidatePath("/dashboard");
+
+  if (profilePath) {
+    revalidatePath(profilePath);
+    return;
+  }
 
   redirect(`/media/${slug}?library=removed`);
 }

@@ -252,7 +252,8 @@ export default function LibraryBrowser({ logs }: Props) {
     </Link>
   </div>
 
-  {(total === null || current + 1 <= total) && (
+  {log.status !== "completed" &&
+    (total === null || current + 1 <= total) && (
     <form action={updateReadingLogFromDashboard} className="mt-4">
       <input type="hidden" name="mediaId" value={media.id} />
       <input
