@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Popular reviewers" };
 
 export default async function ReviewersPage() {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("top_reviewers", { p_limit: 50 });
+  const { data, error } = await supabase.rpc("top_reviewers", { p_limit: 30 });
   if (error) console.error("Could not load reviewers:", error.message);
 
   const reviewers = (data ?? []) as Reviewer[];

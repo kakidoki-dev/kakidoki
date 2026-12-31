@@ -19,7 +19,7 @@ export async function HomeCommunity() {
   const supabase = await createClient();
   const [lists, reviewers] = await Promise.all([
     supabase.rpc("list_cards", { p_limit: 4 }),
-    supabase.rpc("top_reviewers", { p_limit: 5 }),
+    supabase.rpc("top_reviewers", { p_limit: 3 }),
   ]);
 
   if (lists.error || reviewers.error) {
