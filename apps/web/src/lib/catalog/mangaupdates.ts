@@ -1,7 +1,19 @@
 import "server-only";
 
 import { unstable_cache } from "next/cache";
+import { after } from "next/server";
 import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
+import {
+  getAlternativeTitles,
+  getStatus,
+  interleave,
+  isAdultTitle,
+  matchesQuery,
+  rotatingPage,
+  sameTitle,
+  toMediaRow,
+  type MangaUpdatesSeries,
+} from "./series";
 
 export type CatalogShelfItem = {
   id: string;
@@ -25,323 +37,26 @@ export class CatalogSyncError extends Error {
   }
 }
 
-type FeedType = {
-  sourceType: string;
-  mediaType: string;
-};
+export class CatalogBusyError extends CatalogSyncError {
+  constructor() {
+    super("Too many MangaUpdates requests. Try again in a minute.");
+    this.name = "CatalogBusyError";
+  }
+}
 
 type SearchRow = {
-  series_id?: number | string;
-  record?: {
-    series_id?: number | string;
-  };
+  record?: MangaUpdatesSeries;
+  hit_title?: string;
 };
 
-type MangaUpdatesSeries = {
-  series_id?: number | string;
-  title?: string;
-  type?: string;
-  description?: string | null;
-  associated?: { title?: string }[];
-  image?: {
-    url?: string | { original?: string | null; thumb?: string | null } | null;
-  } | null;
-  year?: number | string | null;
-  completed?: boolean;
-  status?: string | null;
-  genres?: { genre?: string }[];
-  categories?: { category?: string }[];
+type CachedItem = CatalogShelfItem & {
+  externalId: string;
+  needsDetails: boolean;
 };
 
-const feedTypes: FeedType[] = [
-  { sourceType: "Manga", mediaType: "manga" },
-  { sourceType: "Manhwa", mediaType: "manhwa" },
-  { sourceType: "Manhua", mediaType: "manhua" },
-  { sourceType: "Novel", mediaType: "light_novel" },
-];
-
+const apiUrl = "https://api.mangaupdates.com/v1/series";
 const catalogPageSize = 25;
-const homeShelfSize = catalogPageSize;
-
-async function getRankedIds(sourceType: string): Promise<string[]> {
-  const response = await fetch(
-    "https://api.mangaupdates.com/v1/series/search",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        type: [sourceType],
-        orderby: "rating",
-        page: 1,
-        perpage: catalogPageSize,
-      }),
-      cache: "no-store",
-    }
-  );
-
-  if (!response.ok) {
-    throw new CatalogSyncError(
-      `MangaUpdates ${sourceType} ranking failed (${response.status}).`
-    );
-  }
-
-  const body = (await response.json()) as { results?: SearchRow[] };
-  const rows = Array.isArray(body.results) ? body.results : [];
-
-  return [
-    ...new Set(
-      rows
-        .map((row) => String(row.record?.series_id ?? row.series_id ?? ""))
-        .filter((id) => /^\d{1,20}$/.test(id))
-    ),
-  ].slice(0, catalogPageSize);
-}
-
-async function getSeriesDetails(
-  seriesId: string
-): Promise<MangaUpdatesSeries> {
-  const response = await fetch(
-    `https://api.mangaupdates.com/v1/series/${seriesId}`,
-    {
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-    }
-  );
-
-  if (!response.ok) {
-    throw new CatalogSyncError(
-      `MangaUpdates title ${seriesId} could not be loaded (${response.status}).`
-    );
-  }
-
-  return (await response.json()) as MangaUpdatesSeries;
-}
-
-function getCoverUrl(series: MangaUpdatesSeries): string | null {
-  const url = series.image?.url;
-
-  if (typeof url === "string") return url;
-
-  return url?.original ?? url?.thumb ?? null;
-}
-
-function getStatus(series: MangaUpdatesSeries) {
-  const statusText = String(series.status ?? "").toLowerCase();
-
-  if (series.completed) return "completed";
-  if (statusText.includes("hiatus")) return "hiatus";
-  if (statusText.includes("cancel")) return "cancelled";
-  if (statusText.includes("ongoing") || statusText.includes("publish")) {
-    return "publishing";
-  }
-
-  return null;
-}
-
-function isAdultTitle(series: MangaUpdatesSeries) {
-  const labels = [
-    series.title ?? "",
-    series.description ?? "",
-    ...(series.genres ?? []).map((item) => item.genre ?? ""),
-    ...(series.categories ?? []).map((item) => item.category ?? ""),
-  ]
-    .join(" ")
-    .replace(/<[^>]*>/g, " ");
-
-  return /(?:\b(?:hentai|erotic(?:a)?|porn(?:ographic)?|smut)\b|\br[\s-]?18\b|18\s*\+|\badult[\s-]+only\b|\bmature audiences?\b|\b(?:explicit sex|explicit sexual content|sexual content|sexual violence|sexual assault|sexual exploitation|sexually explicit|explicit nudity|full nudity|graphic nudity|graphic violence|graphic gore|rape)\b)/i.test(
-    labels
-  );
-}
-
-const getCatalog = unstable_cache(
-  async (showAdultContent: boolean) => {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const secretKey = process.env.SUPABASE_SECRET_KEY;
-
-    if (!supabaseUrl || !secretKey) {
-      throw new CatalogSyncError("Catalog sync needs SUPABASE_SECRET_KEY.");
-    }
-
-    const candidates = new Map<string, FeedType>();
-
-    for (const feed of feedTypes) {
-      const ids = await getRankedIds(feed.sourceType);
-      for (const id of ids) {
-        if (!candidates.has(id)) candidates.set(id, feed);
-      }
-    }
-
-    const entries = [...candidates.entries()];
-    const details: {
-      id: string;
-      feed: FeedType;
-      series: MangaUpdatesSeries;
-    }[] = [];
-
-    for (let index = 0; index < entries.length; index += 4) {
-      const batch = entries.slice(index, index + 4);
-
-      const results = await Promise.all(
-        batch.map(async ([id, feed]) => {
-          const series = await getSeriesDetails(id);
-          if (String(series.series_id ?? "") !== id) {
-            throw new CatalogSyncError(
-              `MangaUpdates returned mismatched title ${id}.`
-            );
-          }
-          return { id, feed, series };
-        })
-      );
-
-      details.push(...results);
-
-      if (index + 4 < entries.length) {
-        await new Promise((resolve) => setTimeout(resolve, 300));
-      }
-    }
-
-    const rows = details.flatMap(({ id, feed, series }) => {
-      const title = String(series.title ?? "").trim();
-      if (!title) return [];
-
-      const slugBase =
-        title
-          .normalize("NFKD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, "")
-          .slice(0, 140) || "story";
-
-      const alternatives = [
-        ...new Set(
-          (series.associated ?? [])
-            .map((item) => String(item.title ?? "").trim())
-            .filter((item) => item && item !== title)
-        ),
-      ];
-
-      const yearText = String(series.year ?? "");
-      const yearMatch = yearText.match(/\d{4}/);
-      const releaseYear = yearMatch ? Number(yearMatch[0]) : null;
-
-      const description = series.description
-        ? String(series.description)
-            .replace(/<[^>]*>/g, " ")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 10000)
-        : null;
-
-      return [
-        {
-          title,
-          alternative_titles: alternatives,
-          slug: `${slugBase}-mu-${id}`,
-          description,
-          media_type: feed.mediaType,
-          status: getStatus(series),
-          content_rating: isAdultTitle(series) ? "adult" : "teen",
-          cover_url: getCoverUrl(series),
-          release_year: releaseYear,
-          external_source: "mangaupdates",
-          external_id: id,
-        },
-      ];
-    });
-
-    if (rows.length === 0) {
-      return Object.fromEntries(
-        feedTypes.map((feed) => [feed.mediaType, [] as CatalogShelfItem[]])
-      ) as Record<string, CatalogShelfItem[]>;
-    }
-
-    const admin = createSupabaseAdminClient(supabaseUrl, secretKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    });
-
-    const { error: upsertError } = await admin.from("media").upsert(rows, {
-      onConflict: "external_source,external_id",
-      ignoreDuplicates: false,
-    });
-
-    if (upsertError) {
-      throw new CatalogSyncError(`Catalog sync failed: ${upsertError.message}`);
-    }
-
-    const adultExternalIds = new Set(
-      rows
-        .filter((row) => row.content_rating === "adult")
-        .map((row) => row.external_id)
-    );
-
-    const { data: catalogRows, error: catalogError } = await admin
-      .from("media")
-      .select(
-        "id, title, slug, media_type, cover_url, release_year, external_id, content_rating"
-      )
-      .eq("external_source", "mangaupdates")
-      .in(
-        "external_id",
-        rows.map((row) => row.external_id)
-      );
-
-    if (catalogError) {
-      throw new CatalogSyncError(
-        `Catalog lookup failed: ${catalogError.message}`
-      );
-    }
-
-    const rankByExternalId = new Map(
-      rows.map((row, index) => [row.external_id, index])
-    );
-
-    return Object.fromEntries(
-      feedTypes.map((feed) => [
-        feed.mediaType,
-        (catalogRows ?? [])
-          .filter(
-            (row) =>
-              row.media_type === feed.mediaType &&
-              (showAdultContent ||
-                (row.content_rating !== "adult" &&
-                  !adultExternalIds.has(row.external_id ?? "")))
-          )
-          .sort(
-            (a, b) =>
-              (rankByExternalId.get(a.external_id ?? "") ??
-                Number.MAX_SAFE_INTEGER) -
-              (rankByExternalId.get(b.external_id ?? "") ??
-                Number.MAX_SAFE_INTEGER)
-          )
-          .slice(0, homeShelfSize)
-          .map((row) => ({
-            id: row.id,
-            title: row.title,
-            slug: row.slug,
-            media_type: row.media_type,
-            cover_url: row.cover_url,
-            release_year: row.release_year,
-            content_rating: row.content_rating,
-          })),
-      ])
-    ) as Record<string, CatalogShelfItem[]>;
-  },
-  ["mangaupdates-automatic-home-catalog-v7"],
-  { revalidate: 60 * 60 * 24 }
-);
-
-export async function getMangaUpdatesHomeCatalog(
-  showAdultContent = false
-) {
-  return getCatalog(showAdultContent);
-}
+const maxPage = 100;
 
 const sourceTypeByMediaType: Record<string, string> = {
   manga: "Manga",
@@ -350,138 +65,24 @@ const sourceTypeByMediaType: Record<string, string> = {
   light_novel: "Novel",
 };
 
-async function loadMangaUpdatesCatalogPage(
-  mediaType: string,
-  page: number,
-  query: string,
-  showAdultContent: boolean
-): Promise<CatalogPageResult> {
-  const sourceType = sourceTypeByMediaType[mediaType];
+// Visitors choose the search text, so cap uncached loads per server instance.
+// Each one costs a single MangaUpdates request; cached pages are not counted.
+function createBudget(perMinute: number) {
+  let times: number[] = [];
 
-  if (!sourceType) {
-    return { items: [], hasMore: false };
-  }
+  return () => {
+    const now = Date.now();
+    times = times.filter((time) => now - time < 60_000);
+    if (times.length >= perMinute) throw new CatalogBusyError();
+    times.push(now);
+  };
+}
 
-  const response = await fetch(
-    "https://api.mangaupdates.com/v1/series/search",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        search: query || undefined,
-        stype: "title",
-        type: [sourceType],
-        orderby: "rating",
-        page,
-        perpage: catalogPageSize,
-      }),
-      cache: "no-store",
-    }
-  );
+const reserveUncachedLoad = createBudget(120);
+// Imports get their own share, so they cannot use up the visitors' one.
+const reserveImportSearch = createBudget(90);
 
-  if (!response.ok) {
-    throw new CatalogSyncError(
-      `MangaUpdates search failed (${response.status}).`
-    );
-  }
-
-  const body = (await response.json()) as { results?: SearchRow[] };
-  const searchRows = Array.isArray(body.results) ? body.results : [];
-  const ids = [
-    ...new Set(
-      searchRows
-        .map((row) => String(row.record?.series_id ?? row.series_id ?? ""))
-        .filter((id) => /^\d{1,20}$/.test(id))
-    ),
-  ];
-
-  const details: { id: string; series: MangaUpdatesSeries }[] = [];
-
-  for (let index = 0; index < ids.length; index += 4) {
-    const batch = ids.slice(index, index + 4);
-    const results = await Promise.all(
-      batch.map(async (id) => {
-        const series = await getSeriesDetails(id);
-        if (String(series.series_id ?? "") !== id) {
-          throw new CatalogSyncError(
-            `MangaUpdates returned mismatched title ${id}.`
-          );
-        }
-        return { id, series };
-      })
-    );
-
-    details.push(...results);
-
-    if (index + 4 < ids.length) {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-    }
-  }
-
-  const rows = details.flatMap(({ id, series }) => {
-    const title = String(series.title ?? "").trim();
-    if (
-      !title ||
-      (query && !title.toLowerCase().includes(query.toLowerCase()))
-    ) {
-      return [];
-    }
-
-    const slugBase =
-      title
-        .normalize("NFKD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "")
-        .slice(0, 140) || "story";
-
-    const alternativeTitles = [
-      ...new Set(
-        (series.associated ?? [])
-          .map((item) => String(item.title ?? "").trim())
-          .filter((item) => item && item !== title)
-      ),
-    ];
-
-    const yearMatch = String(series.year ?? "").match(/\d{4}/);
-    const releaseYear = yearMatch ? Number(yearMatch[0]) : null;
-
-    const description = series.description
-      ? String(series.description)
-          .replace(/<[^>]*>/g, " ")
-          .replace(/\s+/g, " ")
-          .trim()
-          .slice(0, 10000)
-      : null;
-
-    return [
-      {
-        title,
-        alternative_titles: alternativeTitles,
-        slug: `${slugBase}-mu-${id}`,
-        description,
-        media_type: mediaType,
-        status: getStatus(series),
-        content_rating: isAdultTitle(series) ? "adult" : "teen",
-        cover_url: getCoverUrl(series),
-        release_year: releaseYear,
-        external_source: "mangaupdates",
-        external_id: id,
-      },
-    ];
-  });
-
-  if (rows.length === 0) {
-    return {
-      items: [],
-      hasMore: page < 100 && searchRows.length === catalogPageSize,
-    };
-  }
-
+function createAdminClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secretKey = process.env.SUPABASE_SECRET_KEY;
 
@@ -489,138 +90,365 @@ async function loadMangaUpdatesCatalogPage(
     throw new CatalogSyncError("Catalog sync needs SUPABASE_SECRET_KEY.");
   }
 
-  const admin = createSupabaseAdminClient(supabaseUrl, secretKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
+  return createSupabaseAdminClient(supabaseUrl, secretKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
+// Titles are created from search results, which lack the status and alternative
+// titles. updated_at only moves past created_at once those have been filled in.
+export function needsDetails(row: { created_at: string; updated_at: string }) {
+  return row.created_at === row.updated_at;
+}
+
+async function searchSeries(
+  sourceTypes: string[],
+  page: number,
+  query: string
+) {
+  const response = await fetch(`${apiUrl}/search`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
     },
+    body: JSON.stringify({
+      // Sorting a search by rating buries the title that was searched for.
+      ...(query ? { search: query, stype: "title" } : { orderby: "rating" }),
+      type: sourceTypes,
+      page,
+      perpage: catalogPageSize,
+    }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
   });
 
-  const matchingIds = rows.map((row) => row.external_id);
-
-  if (rows.length > 0) {
-    const { error: upsertError } = await admin.from("media").upsert(rows, {
-      onConflict: "external_source,external_id",
-      ignoreDuplicates: false,
-    });
-
-    if (upsertError) {
-      throw new CatalogSyncError(`Catalog sync failed: ${upsertError.message}`);
-    }
-  }
-
-  const { data: catalogRows, error: catalogError } = await admin
-    .from("media")
-    .select(
-      "id, title, slug, media_type, cover_url, release_year, external_id, content_rating"
-    )
-    .eq("external_source", "mangaupdates")
-    .in("external_id", matchingIds);
-
-  if (catalogError) {
+  if (!response.ok) {
     throw new CatalogSyncError(
-      `Catalog lookup failed: ${catalogError.message}`
+      `MangaUpdates ${sourceTypes.join()} search failed (${response.status}).`
     );
   }
 
-  const rowsByExternalId = new Map(
-    (catalogRows ?? []).map((row) => [row.external_id, row])
+  const body = (await response.json()) as { results?: SearchRow[] };
+  return Array.isArray(body.results) ? body.results : [];
+}
+
+async function loadCatalogPage(
+  mediaType: string,
+  page: number,
+  query: string
+): Promise<{ items: CachedItem[]; hasMore: boolean }> {
+  const admin = createAdminClient();
+  reserveUncachedLoad();
+
+  const results = await searchSeries(
+    [sourceTypeByMediaType[mediaType]],
+    page,
+    query
   );
-  const adultExternalIds = new Set(
-    rows
-      .filter((row) => row.content_rating === "adult")
-      .map((row) => row.external_id)
+  const hasMore = page < maxPage && results.length === catalogPageSize;
+
+  const rows = new Map(
+    results.flatMap(({ record, hit_title }) => {
+      const id = String(record?.series_id ?? "");
+      if (!record || !/^\d{1,20}$/.test(id)) return [];
+      if (query && !matchesQuery(query, [record.title, hit_title])) return [];
+
+      const row = toMediaRow(record, id, mediaType);
+      return row ? [[id, row] as const] : [];
+    })
   );
 
-  const items = matchingIds.flatMap((id) => {
-    const row = rowsByExternalId.get(id);
-
-    if (
-      !row ||
-      row.media_type !== mediaType ||
-      (!showAdultContent &&
-        (row.content_rating === "adult" || adultExternalIds.has(id)))
-    ) {
-      return [];
-    }
-
-    return [
-      {
-        id: row.id,
-        title: row.title,
-        slug: row.slug,
-        media_type: row.media_type,
-        cover_url: row.cover_url,
-        release_year: row.release_year,
-        content_rating: row.content_rating,
-      },
-    ];
-  });
+  const stored = await storeRows(admin, rows);
 
   return {
-    items,
-    hasMore: page < 100 && searchRows.length === catalogPageSize,
+    hasMore,
+    items: [...rows.keys()].flatMap((externalId) => {
+      const row = stored.get(externalId);
+      if (!row || row.media_type !== mediaType) return [];
+
+      return [
+        {
+          id: row.id,
+          title: row.title,
+          slug: row.slug,
+          media_type: row.media_type,
+          cover_url: row.cover_url,
+          release_year: row.release_year,
+          content_rating: row.content_rating,
+          externalId,
+          needsDetails: needsDetails(row),
+        },
+      ];
+    }),
   };
 }
 
-const getCachedMangaUpdatesCatalogPage = unstable_cache(
-  loadMangaUpdatesCatalogPage,
-  ["mangaupdates-category-page-v7"],
+type MediaRow = NonNullable<ReturnType<typeof toMediaRow>>;
+
+async function storeRows(
+  admin: ReturnType<typeof createAdminClient>,
+  rows: Map<string, MediaRow>
+) {
+  if (rows.size === 0) return new Map();
+
+  // Only adds new titles: stored ones may hold details the search lacks.
+  const { error: insertError } = await admin
+    .from("media")
+    .upsert([...rows.values()], {
+      onConflict: "external_source,external_id",
+      ignoreDuplicates: true,
+    });
+
+  if (insertError) {
+    throw new CatalogSyncError(`Catalog sync failed: ${insertError.message}`);
+  }
+
+  const { data, error } = await admin
+    .from("media")
+    .select(
+      "id, title, slug, media_type, cover_url, release_year, external_id, content_rating, created_at, updated_at"
+    )
+    .eq("external_source", "mangaupdates")
+    .in("external_id", [...rows.keys()]);
+
+  if (error) {
+    throw new CatalogSyncError(`Catalog lookup failed: ${error.message}`);
+  }
+
+  // Ratings are only ever raised to adult here, never lowered.
+  const underrated = (data ?? []).filter(
+    (row) =>
+      row.content_rating !== "adult" &&
+      rows.get(row.external_id)?.content_rating === "adult"
+  );
+
+  if (underrated.length > 0) {
+    const { error: ratingError } = await admin
+      .from("media")
+      .update({ content_rating: "adult" })
+      .in(
+        "id",
+        underrated.map((row) => row.id)
+      );
+
+    if (ratingError) {
+      throw new CatalogSyncError(`Rating sync failed: ${ratingError.message}`);
+    }
+
+    for (const row of underrated) row.content_rating = "adult";
+  }
+
+  return new Map((data ?? []).map((row) => [row.external_id, row]));
+}
+
+// Finds a title from another site's list, adding it to the catalog if needed.
+// Only exact title matches count: a missing story beats a wrong one.
+export async function findOrAddSeries(
+  titles: string[],
+  mediaType: string | null
+): Promise<string | null> {
+  const admin = createAdminClient();
+  const types = mediaType ? [mediaType] : Object.keys(sourceTypeByMediaType);
+
+  const { data: known, error } = await admin
+    .from("media")
+    .select("id")
+    .in("title", titles)
+    .in("media_type", types)
+    .limit(1);
+
+  if (error) throw new CatalogSyncError(error.message);
+  if (known?.[0]) return known[0].id;
+
+  for (const title of titles.slice(0, 2)) {
+    reserveImportSearch();
+
+    const results = await searchSeries(
+      types.map((type) => sourceTypeByMediaType[type]),
+      1,
+      title
+    );
+    const match = results.find(({ record, hit_title }) =>
+      titles.some(
+        (wanted) =>
+          sameTitle(wanted, record?.title ?? "") ||
+          sameTitle(wanted, hit_title ?? "")
+      )
+    )?.record;
+    const id = String(match?.series_id ?? "");
+    const type = types.find((key) => sourceTypeByMediaType[key] === match?.type);
+    if (!match || !type || !/^\d{1,20}$/.test(id)) continue;
+
+    const row = toMediaRow(match, id, type);
+    if (!row) continue;
+
+    return (await storeRows(admin, new Map([[id, row]]))).get(id)?.id ?? null;
+  }
+
+  return null;
+}
+
+const getCachedCatalogPage = unstable_cache(
+  loadCatalogPage,
+  ["mangaupdates-category-page-v8"],
   { revalidate: 60 * 60 * 24 }
 );
+
+const maxDetailsPerRun = 40;
+const detailsInProgress = new Set<string>();
+
+async function fillInDetails(externalIds: string[]) {
+  const ids = externalIds.filter((id) => !detailsInProgress.has(id));
+  if (ids.length === 0) return;
+
+  for (const id of ids) detailsInProgress.add(id);
+
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("media")
+      .select("id, external_id, created_at, updated_at")
+      .eq("external_source", "mangaupdates")
+      .in("external_id", ids);
+
+    if (error) throw new CatalogSyncError(error.message);
+
+    const pending = (data ?? []).filter(needsDetails).slice(0, maxDetailsPerRun);
+
+    for (let index = 0; index < pending.length; index += 4) {
+      if (index > 0) await new Promise((resolve) => setTimeout(resolve, 300));
+
+      await Promise.all(
+        pending.slice(index, index + 4).map(async (row) => {
+          const response = await fetch(`${apiUrl}/${row.external_id}`, {
+            headers: { Accept: "application/json" },
+            cache: "no-store",
+            signal: AbortSignal.timeout(10_000),
+          });
+
+          if (!response.ok) return;
+
+          const series = (await response.json()) as MangaUpdatesSeries;
+          if (String(series.series_id ?? "") !== row.external_id) return;
+
+          const { error: updateError } = await admin
+            .from("media")
+            .update({
+              alternative_titles: getAlternativeTitles(series),
+              status: getStatus(series),
+              updated_at: new Date().toISOString(),
+              ...(isAdultTitle(series) ? { content_rating: "adult" } : {}),
+            })
+            .eq("id", row.id);
+
+          if (updateError) throw new CatalogSyncError(updateError.message);
+        })
+      );
+    }
+  } catch (error) {
+    // Best effort: whatever is left is picked up on a later visit.
+    console.error("MangaUpdates detail sync failed:", error);
+  } finally {
+    for (const id of ids) detailsInProgress.delete(id);
+  }
+}
+
+// Runs after the response is sent, so visitors never wait for it.
+export function scheduleDetails(externalIds: string[]) {
+  if (externalIds.length > 0) after(() => fillInDetails(externalIds));
+}
+
+function toVisibleItems(
+  items: CachedItem[],
+  showAdultContent: boolean
+): CatalogShelfItem[] {
+  return items
+    .filter((item) => showAdultContent || item.content_rating !== "adult")
+    .map((item) => ({
+      id: item.id,
+      title: item.title,
+      slug: item.slug,
+      media_type: item.media_type,
+      cover_url: item.cover_url,
+      release_year: item.release_year,
+      content_rating: item.content_rating,
+    }));
+}
+
+export async function getMangaUpdatesHomeCatalog(
+  showAdultContent = false
+): Promise<Record<string, CatalogShelfItem[]>> {
+  const types = Object.keys(sourceTypeByMediaType);
+  const now = Date.now();
+
+  const shelves = await Promise.all(
+    types.map(async (type, index) => {
+      const pages = await Promise.allSettled(
+        [1, rotatingPage(now, index)].map((page) =>
+          getCachedCatalogPage(type, page, "")
+        )
+      );
+
+      const items = pages.flatMap((page) => {
+        if (page.status === "fulfilled") return page.value.items;
+        console.error("MangaUpdates home shelf failed:", page.reason);
+        return [];
+      });
+
+      scheduleDetails(
+        items.filter((item) => item.needsDetails).map((item) => item.externalId)
+      );
+
+      return [type, toVisibleItems(items, showAdultContent)] as const;
+    })
+  );
+
+  return Object.fromEntries(shelves);
+}
 
 export async function getMangaUpdatesCatalogPage(
   mediaType: string,
   page: number,
   query = "",
   showAdultContent = false
-) {
-  const safePage = Math.max(1, Math.min(100, Math.floor(page)));
+): Promise<CatalogPageResult> {
+  const safePage = Math.max(1, Math.min(maxPage, Math.floor(page)));
   const safeQuery = query.trim().slice(0, 100);
-
-  const requestedTypes =
+  const types =
     mediaType === "all"
       ? Object.keys(sourceTypeByMediaType)
-      : sourceTypeByMediaType[mediaType]
+      : mediaType in sourceTypeByMediaType
         ? [mediaType]
         : [];
 
-  if (requestedTypes.length === 0) {
-    return { items: [], hasMore: false };
-  }
-
   const results = await Promise.all(
-    requestedTypes.map((type) =>
-      getCachedMangaUpdatesCatalogPage(
-        type,
-        safePage,
-        safeQuery,
-        showAdultContent
-      )
-    )
+    types.map((type) => getCachedCatalogPage(type, safePage, safeQuery))
   );
 
-  return {
-    items: results
+  scheduleDetails(
+    results
       .flatMap((result) => result.items)
-      .sort((a, b) => {
-        if (!safeQuery) {
-          return a.title.localeCompare(b.title);
-        }
+      .filter((item) => item.needsDetails)
+      .map((item) => item.externalId)
+  );
 
-        const normalizedQuery = safeQuery.toLowerCase();
-        const matchRank = (title: string) => {
-          const normalizedTitle = title.toLowerCase();
-          if (normalizedTitle === normalizedQuery) return 0;
-          if (normalizedTitle.startsWith(normalizedQuery)) return 1;
-          return 2;
-        };
+  const items = interleave(
+    results.map((result) => toVisibleItems(result.items, showAdultContent))
+  );
 
-        return (
-          matchRank(a.title) - matchRank(b.title) ||
-          a.title.localeCompare(b.title)
-        );
-      }),
-    hasMore: results.some((result) => result.hasMore),
-  };
+  if (safeQuery) {
+    const wanted = safeQuery.toLowerCase();
+    const rank = ({ title }: CatalogShelfItem) => {
+      const text = title.toLowerCase();
+      if (text === wanted) return 0;
+      if (text.startsWith(wanted)) return 1;
+      return text.includes(wanted) ? 2 : 3;
+    };
+
+    // Stable sort: equal ranks keep the MangaUpdates relevance order.
+    items.sort((a, b) => rank(a) - rank(b));
+  }
+
+  return { items, hasMore: results.some((result) => result.hasMore) };
 }

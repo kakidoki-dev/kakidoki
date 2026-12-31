@@ -1,14 +1,19 @@
 import Link from "next/link";
+import FormSubmitButton from "../../../components/form-submit-button";
 import { redirect } from "next/navigation";
 import SiteHeader from "../../../components/site-header";
+import { getCurrentUser } from "../../../lib/supabase/current-user";
 import { createClient } from "../../../lib/supabase/server";
 import { moderateSpoilerReport } from "../../media/[slug]/actions";
 
-export default async function ModerationReportsPage() {
+export default async function ModerationReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; updated?: string }>;
+}) {
+  const { error, updated } = await searchParams;
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     redirect("/login");
@@ -71,17 +76,30 @@ export default async function ModerationReportsPage() {
   );
 
   return (
-    <main className="min-h-screen bg-[#141414] text-white">
+    <main className="min-h-screen bg-canvas text-ink">
       <SiteHeader />
 
       <section className="mx-auto max-w-4xl px-6 py-10">
         <h1 className="text-3xl font-bold">Pending spoiler reports</h1>
-        <p className="mt-2 text-sm text-gray-400">
+        <p className="mt-2 text-sm text-ink-muted">
           A different moderator must review moderator flags.
         </p>
 
+        {(error || updated === "true") && (
+          <p
+            role="status"
+            className={`mt-6 rounded-lg p-3 text-sm ${
+              error
+                ? "bg-red-500/10 text-danger"
+                : "bg-green-500/10 text-success"
+            }`}
+          >
+            {error ?? "Your decision was saved."}
+          </p>
+        )}
+
         {reportRows.length === 0 ? (
-          <p className="mt-8 rounded-xl border border-white/10 bg-[#1c1c1c] p-5 text-gray-400">
+          <p className="mt-8 rounded-xl border border-ink/10 bg-surface p-5 text-ink-muted">
             There are no pending reports.
           </p>
         ) : (
@@ -98,9 +116,9 @@ export default async function ModerationReportsPage() {
               return (
                 <article
                   key={report.id}
-                  className="rounded-xl border border-white/10 bg-[#1c1c1c] p-5"
+                  className="rounded-xl border border-ink/10 bg-surface p-5"
                 >
-                  <p className="text-sm text-gray-400">
+                  <p className="text-sm text-ink-muted">
                     Reported by {reporterName} ·{" "}
                     {new Date(report.created_at).toLocaleDateString()}
                     {report.reason === "moderator_flag" &&
@@ -111,19 +129,19 @@ export default async function ModerationReportsPage() {
                     <>
                       <Link
                         href={`/media/${item.slug}#review-${review.id}`}
-                        className="mt-3 inline-block font-semibold text-[#e6a23c] hover:underline"
+                        className="mt-3 inline-block font-semibold text-accent-ink hover:underline"
                       >
                         {item.title} — open reported review
                       </Link>
 
-                      <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-gray-300">
+                      <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-ink-soft">
                         {review.review_text || "This review has no text."}
                       </p>
                     </>
                   )}
 
                   {report.reporter_id === user.id ? (
-                    <p className="mt-5 text-sm text-gray-500">
+                    <p className="mt-5 text-sm text-ink-faint">
                       Another moderator must review this report.
                     </p>
                   ) : (
@@ -139,12 +157,12 @@ export default async function ModerationReportsPage() {
                           name="decision"
                           value="confirmed"
                         />
-                        <button
-                          type="submit"
-                          className="rounded-lg bg-[#e6a23c] px-4 py-2 font-semibold text-black"
+                        <FormSubmitButton
+ pendingText="Saving..."
+                          className="rounded-lg bg-accent px-4 py-2 font-semibold text-black"
                         >
                           Approve spoiler
-                        </button>
+                        </FormSubmitButton>
                       </form>
 
                       <form action={moderateSpoilerReport}>
@@ -158,12 +176,12 @@ export default async function ModerationReportsPage() {
                           name="decision"
                           value="rejected"
                         />
-                        <button
-                          type="submit"
-                          className="rounded-lg border border-white/20 px-4 py-2 hover:bg-white/5"
+                        <FormSubmitButton
+ pendingText="Saving..."
+                          className="rounded-lg border border-ink/20 px-4 py-2 hover:bg-ink/5"
                         >
                           Reject
-                        </button>
+                        </FormSubmitButton>
                       </form>
                     </div>
                   )}

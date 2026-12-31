@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { isAdultTitle } from "../../../lib/catalog/series";
 import { createClient } from "../../../lib/supabase/server";
 
 export async function importMangaUpdatesSeries(formData: FormData) {
@@ -69,6 +70,7 @@ export async function importMangaUpdatesSeries(formData: FormData) {
       p_completed: Boolean(series.completed),
       p_status_text: String(series.status ?? ""),
       p_source_type: String(series.type ?? ""),
+      p_is_adult: isAdultTitle(series),
     }
   );
 

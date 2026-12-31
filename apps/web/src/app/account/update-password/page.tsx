@@ -1,4 +1,5 @@
 import Link from "next/link";
+import FormSubmitButton from "../../../components/form-submit-button";
 import { redirect } from "next/navigation";
 import { createClient } from "../../../lib/supabase/server";
 import { setPasswordFromReset } from "../../auth/actions";
@@ -22,11 +23,11 @@ export default async function UpdatePasswordPage({
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#141414] px-6 text-white">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-6 text-ink">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
           <Link href="/" className="text-4xl font-bold tracking-tight">
-            kakidoki<span className="text-[#e6a23c]">.</span>
+            kakidoki<span className="text-accent-ink">.</span>
           </Link>
           <h1 className="mt-8 text-2xl font-semibold">
             Choose a new password
@@ -34,7 +35,7 @@ export default async function UpdatePasswordPage({
         </div>
 
         {error && (
-          <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-400">
+          <p className="rounded-lg bg-red-500/10 p-3 text-sm text-danger">
             {error}
           </p>
         )}
@@ -47,7 +48,7 @@ export default async function UpdatePasswordPage({
             minLength={8}
             autoComplete="new-password"
             required
-            className="w-full rounded-lg border border-white/10 bg-[#202020] p-3 outline-none focus:border-[#e6a23c]"
+            className="w-full rounded-lg border border-ink/10 bg-raised p-3 outline-none focus:border-accent"
           />
 
           <input
@@ -57,12 +58,13 @@ export default async function UpdatePasswordPage({
             minLength={8}
             autoComplete="new-password"
             required
-            className="w-full rounded-lg border border-white/10 bg-[#202020] p-3 outline-none focus:border-[#e6a23c]"
+            className="w-full rounded-lg border border-ink/10 bg-raised p-3 outline-none focus:border-accent"
           />
 
-          <button className="w-full rounded-lg bg-[#e6a23c] p-3 font-semibold text-black transition hover:bg-[#f0b650]">
+          <FormSubmitButton
+ pendingText="Saving..." className="w-full rounded-lg bg-accent p-3 font-semibold text-black transition hover:bg-accent-hover">
             Save new password
-          </button>
+          </FormSubmitButton>
         </form>
       </div>
     </main>

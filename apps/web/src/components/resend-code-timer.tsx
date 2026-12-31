@@ -8,10 +8,12 @@ const COOLDOWN_MS = 300_000;
 export default function ResendCodeTimer({
   action,
   email,
+  next,
   resendKey,
 }: {
   action: (formData: FormData) => void | Promise<void>;
   email: string;
+  next: string;
   resendKey?: string;
 }) {
   const storageKey = `kakidoki:otp-resend:${email.toLowerCase()}`;
@@ -56,7 +58,7 @@ export default function ResendCodeTimer({
 
   if (!email) {
     return (
-      <p className="text-center text-sm text-gray-400">
+      <p className="text-center text-sm text-ink-muted">
         Return to signup and enter your email to request another code.
       </p>
     );
@@ -65,17 +67,18 @@ export default function ResendCodeTimer({
   return (
     <div className="space-y-3 text-center">
       {!resendEnabled && (
-        <p className="text-sm text-gray-400" aria-live="polite">
+        <p className="text-sm text-ink-muted" aria-live="polite">
           Resend code in {minutes}:{String(seconds).padStart(2, "0")}
         </p>
       )}
 
       <form action={action}>
         <input type="hidden" name="email" value={email} />
+        <input type="hidden" name="next" value={next} />
         <FormSubmitButton
           pendingText="Sending..."
           disabled={!resendEnabled}
-          className="w-full rounded-lg border border-white/15 p-3 font-semibold transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
+          className="w-full rounded-lg border border-ink/15 p-3 font-semibold transition hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Resend code
         </FormSubmitButton>

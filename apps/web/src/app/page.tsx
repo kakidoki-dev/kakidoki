@@ -1,8 +1,14 @@
 
 import SiteHeader from "../components/site-header";
 import MediaShelf from "../components/media-shelf";
+import { ShelfSkeleton } from "../components/skeletons";
 import Link from "next/link";
+import { cache, Suspense } from "react";
+import { HomeCommunity, HomeFeatures } from "../components/home-community";
+import Spotlight from "../components/spotlight";
+import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
+import { getShowAdultContent } from "../lib/adult-content";
 import { getMangaUpdatesHomeCatalog } from "../lib/catalog/mangaupdates";
 
 type WeeklyTop10Item = {
@@ -30,79 +36,16 @@ function pickRandomItems<T>(items: T[], count: number): T[] {
   return shuffled.slice(0, count);
 }
 
-export default async function HomePage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  let showAdultContent = false;
-
-  if (user) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("is_adult_content_enabled")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    showAdultContent = profile?.is_adult_content_enabled ?? false;
-  }
-
-  const catalog = await getMangaUpdatesHomeCatalog(showAdultContent);
-  const allCatalogItems = [
-    ...(catalog.manga ?? []),
-    ...(catalog.manhwa ?? []),
-    ...(catalog.manhua ?? []),
-    ...(catalog.light_novel ?? []),
-  ];
-
-  let visibleIds = new Set<string>();
-
-  if (allCatalogItems.length > 0) {
-    const { data: visibleRows, error } = await supabase
-      .from("media")
-      .select("id")
-      .in(
-        "id",
-        allCatalogItems.map((item) => item.id)
-      );
-
-    if (error) throw error;
-    visibleIds = new Set((visibleRows ?? []).map((row) => row.id));
-  }
-
-  const filterVisible = (items: typeof catalog.manga) =>
-    items.filter((item) => visibleIds.has(item.id));
-
-  const manga = pickRandomItems(filterVisible(catalog.manga ?? []), 8);
-  const manhwa = pickRandomItems(filterVisible(catalog.manhwa ?? []), 8);
-  const manhua = pickRandomItems(filterVisible(catalog.manhua ?? []), 8);
-  const lightNovels = pickRandomItems(
-    filterVisible(catalog.light_novel ?? []),
-    8
-  );
-
-  const { data: recentMedia } = await supabase
-    .from("media")
-    .select("id, title, slug, media_type, cover_url, release_year")
-    .order("created_at", { ascending: false })
-    .limit(8);
-
-  const {
-    data: weeklyTop10Data,
-    error: weeklyTop10Error,
-  } = await supabase.rpc("get_weekly_top_10");
-  const weeklyTop10 = weeklyTop10Data as WeeklyTop10Item[] | null;
-
+// Each section loads on its own, so a slow one never holds back the page.
+export default function HomePage() {
   return (
-    <main className="min-h-screen bg-[#141414] text-white">
+    <main className="min-h-screen bg-canvas text-ink">
       <SiteHeader />
 
       {/* Hero */}
-      <section className="mx-auto max-w-7xl px-6 py-20">
+      <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-16 lg:grid-cols-[1fr_auto]">
         <div className="max-w-3xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.25em] text-[#e6a23c]">
+          <p className="text-sm font-semibold uppercase tracking-[0.25em] text-accent-ink">
             Your stories. Your collection.
           </p>
 
@@ -110,8 +53,8 @@ export default async function HomePage() {
             Every story has a place.
           </h1>
 
-          <p className="mt-6 max-w-2xl text-lg leading-8 text-gray-400">
-            Discover manga, manhwa, manhua, light novels, and books.
+          <p className="mt-6 max-w-2xl text-lg leading-8 text-ink-muted">
+            Discover manga, manhwa, manhua, and light novels.
             Keep track of what you read and find your next favorite story
             with KakiDoki.
           </p>
@@ -119,176 +62,62 @@ export default async function HomePage() {
           <div className="mt-9 flex flex-wrap gap-4">
             <Link
               href="/explore"
-              className="rounded-lg bg-[#e6a23c] px-7 py-3 font-semibold text-black hover:bg-[#f0b34f]"
+              className="rounded-lg bg-accent px-7 py-3 font-semibold text-black hover:bg-accent-hover"
             >
               Explore Stories
             </Link>
 
-            {!user && (
-              <Link
-                href="/register"
-                className="rounded-lg border border-white/20 px-7 py-3 hover:bg-white/10"
-              >
-                Join KakiDoki
-              </Link>
-            )}
+            <Suspense fallback={null}>
+              <JoinLink />
+            </Suspense>
           </div>
         </div>
+
+        <Suspense
+          fallback={
+            <div className="hidden h-[430px] w-64 animate-pulse rounded-xl bg-ink/5 lg:block" />
+          }
+        >
+          <HomeSpotlight />
+        </Suspense>
       </section>
 
-      <section className="mx-auto max-w-7xl px-6 pb-16">
-        <div>
-          <p className="text-sm text-[#e6a23c]">COMMUNITY PICKS</p>
-          <h2 className="mt-2 text-2xl font-bold">Weekly Top 10</h2>
-          <p className="mt-2 text-sm text-gray-400">
-            Highest-rated stories from the past seven days.
-          </p>
-        </div>
+      <Suspense fallback={null}>
+        <HomeFeatures />
+      </Suspense>
 
-        {weeklyTop10Error ? (
-          <p className="mt-6 text-sm text-red-400">
-            Unable to load this week’s top stories.
-          </p>
-        ) : weeklyTop10 && weeklyTop10.length > 0 ? (
-          <div className="mt-8 flex gap-5 overflow-x-auto pb-4">
-            {weeklyTop10.map((item, index) => (
-              <Link
-                key={item.id}
-                href={`/media/${item.slug}`}
-                className="group relative w-40 shrink-0 sm:w-48"
-              >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-[#242424]">
-                  {item.cover_url ? (
-                    <img
-                      src={item.cover_url}
-                      alt={`${item.title} cover`}
-                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-sm text-gray-500">
-                      No cover
-                    </div>
-                  )}
+      <Suspense fallback={<ShelfSkeleton />}>
+        <WeeklyTop10 />
+      </Suspense>
 
-                  <span className="absolute bottom-1 left-2 text-5xl font-black text-white drop-shadow-lg">
-                    {index + 1}
-                  </span>
-                </div>
+      <Suspense fallback={<ShelfSkeleton />}>
+        <HomeCommunity />
+      </Suspense>
 
-                <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-[#e6a23c]">
-                  {item.title}
-                </h3>
+      <Suspense fallback={<ShelfSkeleton />}>
+        <RecentlyAdded />
+      </Suspense>
 
-                <p className="mt-1 text-xs capitalize text-gray-500">
-                  {item.media_type.replace("_", " ")}
-                  {item.release_year ? ` · ${item.release_year}` : ""}
-                </p>
+      <Suspense
+        fallback={
+          <>
+            <ShelfSkeleton />
+            <ShelfSkeleton />
+            <ShelfSkeleton />
+            <ShelfSkeleton />
+          </>
+        }
+      >
+        <CatalogShelves />
+      </Suspense>
 
-                <p className="mt-2 text-sm text-[#e6a23c]">
-                  ★ {Number(item.weekly_rating).toFixed(1)}
-                  <span className="ml-1 text-xs text-gray-500">
-                    ({item.weekly_rating_count}{" "}
-                    {item.weekly_rating_count === 1 ? "rating" : "ratings"})
-                  </span>
-                </p>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-6 text-sm text-gray-500">
-            Stories will appear here after they receive ratings this week.
-          </p>
-        )}
-      </section>
-
-      {/* Recently Added */}
-      <section className="mx-auto max-w-7xl px-6 pb-16">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm text-[#e6a23c]">DISCOVER</p>
-            <h2 className="mt-2 text-2xl font-bold">Recently Added</h2>
-          </div>
-
-          <Link href="/explore" className="text-sm text-gray-400 hover:text-white">
-            View all →
-          </Link>
-        </div>
-
-        {recentMedia && recentMedia.length > 0 ? (
-          <div className="mt-8 flex gap-4 overflow-x-auto pb-4">
-            {recentMedia.map((item) => (
-              <Link
-                key={item.id}
-                href={`/media/${item.slug}`}
-                className="group w-36 shrink-0 sm:w-44"
-              >
-                <div className="aspect-[2/3] overflow-hidden rounded-lg bg-[#242424]">
-                  {item.cover_url ? (
-                    <img
-                      src={item.cover_url}
-                      alt={`${item.title} cover`}
-                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-sm text-gray-500">
-                      No cover
-                    </div>
-                  )}
-                </div>
-
-                <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-[#e6a23c]">
-                  {item.title}
-                </h3>
-
-                <p className="mt-1 text-xs capitalize text-gray-500">
-                  {item.media_type.replace("_", " ")}
-                </p>
-                {item.release_year && (
-                  <p className="mt-1 text-xs text-gray-500">
-                    {item.release_year}
-                  </p>
-                )}
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-8 text-gray-500">
-            Stories will appear here as the catalog grows.
-          </p>
-        )}
-      </section>
-
-      <MediaShelf
-        title="Manga"
-        href="/explore?type=manga"
-        items={manga ?? []}
-      />
-
-      <MediaShelf
-        title="Manhwa"
-        href="/explore?type=manhwa"
-        items={manhwa ?? []}
-      />
-
-      <MediaShelf
-        title="Manhua"
-        href="/explore?type=manhua"
-        items={manhua ?? []}
-      />
-
-      <MediaShelf
-        title="Light Novels"
-        href="/explore?type=light_novel"
-        items={lightNovels ?? []}
-      />
-
-      <p className="mx-auto max-w-7xl px-6 pb-12 text-xs text-gray-500">
+      <p className="mx-auto max-w-7xl px-6 pb-12 text-xs text-ink-faint">
         Catalog information provided by{" "}
         <a
           href="https://www.mangaupdates.com/"
           target="_blank"
           rel="noreferrer"
-          className="text-[#e6a23c] hover:underline"
+          className="text-accent-ink hover:underline"
         >
           MangaUpdates
         </a>
@@ -296,9 +125,249 @@ export default async function HomePage() {
       </p>
 
       {/* Footer */}
-      <footer className="border-t border-white/10 px-6 py-8 text-center text-sm text-gray-500">
+      <footer className="border-t border-ink/10 px-6 py-8 text-center text-sm text-ink-faint">
         © {new Date().getFullYear()} KakiDoki. All rights reserved.
       </footer>
     </main>
+  );
+}
+
+async function JoinLink() {
+  if (await getCurrentUser()) return null;
+
+  return (
+    <Link
+      href="/register"
+      className="rounded-lg border border-ink/20 px-7 py-3 hover:bg-ink/10"
+    >
+      Join KakiDoki
+    </Link>
+  );
+}
+
+async function WeeklyTop10() {
+  const supabase = await createClient();
+  const { data, error: weeklyTop10Error } =
+    await supabase.rpc("get_weekly_top_10");
+  const weeklyTop10 = data as WeeklyTop10Item[] | null;
+
+  return (
+    <section className="mx-auto max-w-7xl px-6 pb-16">
+      <div>
+        <p className="text-sm text-accent-ink">COMMUNITY PICKS</p>
+        <h2 className="mt-2 text-2xl font-bold">Weekly Top 10</h2>
+        <p className="mt-2 text-sm text-ink-muted">
+          Highest-rated stories from the past seven days.
+        </p>
+      </div>
+
+      {weeklyTop10Error ? (
+        <p className="mt-6 text-sm text-danger">
+          Unable to load this week’s top stories.
+        </p>
+      ) : weeklyTop10 && weeklyTop10.length > 0 ? (
+        <div className="mt-8 flex gap-5 overflow-x-auto pb-4">
+          {weeklyTop10.map((item, index) => (
+            <Link
+              key={item.id}
+              href={`/media/${item.slug}`}
+              className="group relative w-40 shrink-0 sm:w-48"
+            >
+              <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-raised">
+                {item.cover_url ? (
+                  <img
+                    loading="lazy"
+                    decoding="async"
+                    src={item.cover_url}
+                    alt={`${item.title} cover`}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-sm text-ink-faint">
+                    No cover
+                  </div>
+                )}
+
+                <span className="absolute bottom-1 left-2 text-5xl font-black text-white drop-shadow-lg">
+                  {index + 1}
+                </span>
+              </div>
+
+              <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-accent-ink">
+                {item.title}
+              </h3>
+
+              <p className="mt-1 text-xs capitalize text-ink-faint">
+                {item.media_type.replace("_", " ")}
+                {item.release_year ? ` · ${item.release_year}` : ""}
+              </p>
+
+              <p className="mt-2 text-sm text-accent-ink">
+                ★ {Number(item.weekly_rating).toFixed(1)}
+                <span className="ml-1 text-xs text-ink-faint">
+                  ({item.weekly_rating_count}{" "}
+                  {item.weekly_rating_count === 1 ? "rating" : "ratings"})
+                </span>
+              </p>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-6 text-sm text-ink-faint">
+          Stories will appear here after they receive ratings this week.
+        </p>
+      )}
+    </section>
+  );
+}
+
+async function RecentlyAdded() {
+  const supabase = await createClient();
+  const { data: recentMedia } = await supabase
+    .from("media")
+    .select("id, title, slug, media_type, cover_url, release_year")
+    .order("created_at", { ascending: false })
+    .limit(8);
+
+  return (
+    <section className="mx-auto max-w-7xl px-6 pb-16">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm text-accent-ink">DISCOVER</p>
+          <h2 className="mt-2 text-2xl font-bold">Recently Added</h2>
+        </div>
+
+        <Link href="/explore" className="text-sm text-ink-muted hover:text-ink">
+          View all →
+        </Link>
+      </div>
+
+      {recentMedia && recentMedia.length > 0 ? (
+        <div className="mt-8 flex gap-4 overflow-x-auto pb-4">
+          {recentMedia.map((item) => (
+            <Link
+              key={item.id}
+              href={`/media/${item.slug}`}
+              className="group w-36 shrink-0 sm:w-44"
+            >
+              <div className="aspect-[2/3] overflow-hidden rounded-lg bg-raised">
+                {item.cover_url ? (
+                  <img
+                    loading="lazy"
+                    decoding="async"
+                    src={item.cover_url}
+                    alt={`${item.title} cover`}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-sm text-ink-faint">
+                    No cover
+                  </div>
+                )}
+              </div>
+
+              <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-accent-ink">
+                {item.title}
+              </h3>
+
+              <p className="mt-1 text-xs capitalize text-ink-faint">
+                {item.media_type.replace("_", " ")}
+              </p>
+              {item.release_year && (
+                <p className="mt-1 text-xs text-ink-faint">
+                  {item.release_year}
+                </p>
+              )}
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-8 text-ink-faint">
+          Stories will appear here as the catalog grows.
+        </p>
+      )}
+    </section>
+  );
+}
+
+// Shared by the spotlight and the shelves, so it only runs once per visit.
+const getHomePicks = cache(async () => {
+  const [supabase, user] = await Promise.all([
+    createClient(),
+    getCurrentUser(),
+  ]);
+  const showAdultContent = user ? await getShowAdultContent(supabase) : false;
+  const catalog = await getMangaUpdatesHomeCatalog(showAdultContent);
+  const ids = Object.values(catalog)
+    .flat()
+    .map((item) => item.id);
+
+  // The catalog is cached, so check that each title may still be shown.
+  const { data: visibleRows, error } =
+    ids.length > 0
+      ? await supabase.from("media").select("id").in("id", ids)
+      : { data: [], error: null };
+
+  if (error) console.error("Catalog visibility check failed:", error.message);
+
+  const visibleIds = new Set((visibleRows ?? []).map((row) => row.id));
+  const pick = (type: string) =>
+    pickRandomItems(
+      (catalog[type] ?? []).filter((item) => visibleIds.has(item.id)),
+      8
+    );
+
+  return {
+    manga: pick("manga"),
+    manhwa: pick("manhwa"),
+    manhua: pick("manhua"),
+    lightNovels: pick("light_novel"),
+  };
+});
+
+async function HomeSpotlight() {
+  const picks = await getHomePicks();
+  const items = Object.values(picks)
+    .flatMap((shelf) => shelf.filter((item) => item.cover_url).slice(0, 2))
+    .map(({ id, title, slug, media_type, cover_url }) => ({
+      id,
+      title,
+      slug,
+      media_type,
+      cover_url,
+    }));
+
+  return <Spotlight items={pickRandomItems(items, items.length)} />;
+}
+
+async function CatalogShelves() {
+  const { manga, manhwa, manhua, lightNovels } = await getHomePicks();
+
+  return (
+    <>
+      <MediaShelf
+        title="Manga"
+        href="/explore?type=manga"
+        items={manga}
+      />
+
+      <MediaShelf
+        title="Manhwa"
+        href="/explore?type=manhwa"
+        items={manhwa}
+      />
+
+      <MediaShelf
+        title="Manhua"
+        href="/explore?type=manhua"
+        items={manhua}
+      />
+
+      <MediaShelf
+        title="Light Novels"
+        href="/explore?type=light_novel"
+        items={lightNovels}
+      />
+    </>
   );
 }

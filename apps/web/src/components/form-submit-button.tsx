@@ -8,6 +8,8 @@ type FormSubmitButtonProps = {
   pendingText: string;
   className?: string;
   disabled?: boolean;
+  confirmMessage?: string;
+  form?: string;
 };
 
 export default function FormSubmitButton({
@@ -15,6 +17,8 @@ export default function FormSubmitButton({
   pendingText,
   className = "",
   disabled = false,
+  confirmMessage,
+  form,
 }: FormSubmitButtonProps) {
   const { pending } = useFormStatus();
   const isDisabled = pending || disabled;
@@ -22,6 +26,12 @@ export default function FormSubmitButton({
   return (
     <button
       type="submit"
+      form={form}
+      onClick={(event) => {
+        if (confirmMessage && !window.confirm(confirmMessage)) {
+          event.preventDefault();
+        }
+      }}
       disabled={isDisabled}
       aria-live="polite"
       className={`${className} disabled:cursor-not-allowed disabled:opacity-50`}

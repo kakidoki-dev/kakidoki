@@ -1,265 +1,573 @@
-
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache, type ReactNode } from "react";
+import Avatar from "../../../components/avatar";
+import ListCard, { type ListCardData } from "../../../components/list-card";
+import RatingChart from "../../../components/rating-chart";
+import { SpoilerReviewText } from "../../../components/review-spoiler-controls";
+import SiteHeader from "../../../components/site-header";
+import {
+  profileBadges,
+  ratingBars,
+  tasteSummary,
+  type ProfileReading,
+} from "../../../lib/profile-stats";
+import { getCurrentUser } from "../../../lib/supabase/current-user";
 import { createClient } from "../../../lib/supabase/server";
 
 type PublicProfilePageProps = {
-  params: Promise<{
-    username: string;
-  }>;
+  params: Promise<{ username: string }>;
+  searchParams: Promise<{ updated?: string }>;
 };
 
-export default async function PublicProfilePage({
-  params,
-}: PublicProfilePageProps) {
-  const { username } = await params;
+type Media = {
+  id: string;
+  title: string;
+  slug: string;
+  cover_url: string | null;
+  media_type: string;
+};
+
+const getProfile = cache(async (username: string) => {
   const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  // Retrieve only public profile information.
-  const { data: profile } = await supabase
+  const { data } = await supabase
     .from("profiles")
-    .select("id, username, display_name, bio, avatar_url")
+    .select("id, username, display_name, bio, avatar_url, created_at")
     .eq("username", username)
     .maybeSingle();
 
-  if (!profile) {
-    notFound();
-  }
+  return data;
+});
+
+export async function generateMetadata({
+  params,
+}: PublicProfilePageProps): Promise<Metadata> {
+  const profile = await getProfile((await params).username);
+  return {
+    title: profile
+      ? profile.display_name || profile.username
+      : "Reader not found",
+  };
+}
+
+const formatDate = (value: string, options: Intl.DateTimeFormatOptions) =>
+  new Date(value).toLocaleDateString("en-US", { timeZone: "UTC", ...options });
+const shortDate = (value: string) =>
+  formatDate(value, { month: "short", day: "numeric", year: "numeric" });
+
+export default async function PublicProfilePage({
+  params,
+  searchParams,
+}: PublicProfilePageProps) {
+  const [{ username }, { updated }, supabase, user] = await Promise.all([
+    params,
+    searchParams,
+    createClient(),
+    getCurrentUser(),
+  ]);
+  const profile = await getProfile(username);
+  if (!profile) notFound();
 
   const isOwnProfile = user?.id === profile.id;
 
-  // Individual reviews remain restricted to authenticated users.
-  let reviews: {
-    id: string;
-    media_id: string;
-    rating: number;
-    review_text: string | null;
-    created_at: string;
-  }[] = [];
+  // The database returns null for reading the owner hasn't shared.
+  const [readingResult, favoritesResult, listsResult, reviewsResult] =
+    await Promise.all([
+      supabase.rpc("profile_reading", { p_user_id: profile.id }),
+      supabase
+        .from("profile_favorites")
+        .select("position, media(id, title, slug, cover_url, media_type)")
+        .eq("user_id", profile.id)
+        .order("position", { ascending: true }),
+      supabase.rpc("list_cards", { p_user_id: profile.id, p_limit: 6 }),
+      // Reviews stay restricted to signed-in readers.
+      user
+        ? supabase
+            .from("reviews")
+            .select(
+              "id, media_id, rating, review_text, contains_spoilers, spoiler_pending_review, created_at"
+            )
+            .eq("user_id", profile.id)
+            .order("created_at", { ascending: false })
+        : { data: null, error: null },
+    ]);
 
-  let mediaMap = new Map<
-    string,
-    {
-      title: string;
-      slug: string;
-      cover_url: string | null;
-      media_type: string;
-    }
-  >();
-
-  if (user) {
-    const { data: reviewData } = await supabase
-      .from("reviews")
-      .select("id, media_id, rating, review_text, created_at")
-      .eq("user_id", profile.id)
-      .order("created_at", { ascending: false });
-
-    reviews = reviewData ?? [];
-
-    const mediaIds = [
-      ...new Set(reviews.map((review) => review.media_id)),
-    ];
-
-    if (mediaIds.length > 0) {
-      const { data: mediaData } = await supabase
-        .from("media")
-        .select("id, title, slug, cover_url, media_type")
-        .in("id", mediaIds);
-
-      mediaMap = new Map(
-        (mediaData ?? []).map((media) => [
-          media.id,
-          {
-            title: media.title,
-            slug: media.slug,
-            cover_url: media.cover_url,
-            media_type: media.media_type,
-          },
-        ])
-      );
-    }
+  for (const { error } of [readingResult, favoritesResult, listsResult]) {
+    if (error) console.error("Profile section failed:", error.message);
   }
 
-  const displayName = profile.display_name || profile.username;
+  const reading = readingResult.data as ProfileReading | null;
+  const favorites = (favoritesResult.data ?? [])
+    .map((row) => row.media as unknown as Media | null)
+    .filter((media) => media !== null);
+  const lists = (listsResult.data ?? []) as ListCardData[];
+  const reviews = reviewsResult.data ?? [];
 
+  const mediaIds = [...new Set(reviews.map((review) => review.media_id))];
+  const { data: reviewMedia } =
+    mediaIds.length > 0
+      ? await supabase
+          .from("media")
+          .select("id, title, slug, cover_url, media_type")
+          .in("id", mediaIds)
+      : { data: [] };
+  const mediaMap = new Map(
+    (reviewMedia ?? []).map((media) => [media.id as string, media as Media])
+  );
+
+  const displayName = profile.display_name || profile.username;
+  const banner = favorites.find((media) => media.cover_url)?.cover_url;
+  const taste = reading && tasteSummary(reading);
   const averageRating =
-    reviews.length > 0
-      ? reviews.reduce(
-          (total, review) => total + Number(review.rating),
-          0
-        ) / reviews.length
-      : 0;
+    reviews.reduce((total, review) => total + Number(review.rating), 0) /
+    (reviews.length || 1);
+  const badges = profileBadges({
+    reading,
+    reviews: user
+      ? reviews.filter((review) => review.review_text?.trim()).length
+      : null,
+    lists: lists.filter((list) => list.is_public).length,
+  }).filter((badge) => badge.earned || isOwnProfile);
+
+  const stats = [
+    ...(reading
+      ? [
+          ["Chapters read", Math.floor(reading.chapters).toLocaleString("en-US")],
+          ["Stories finished", reading.completed.toLocaleString("en-US")],
+        ]
+      : []),
+    ...(user
+      ? [
+          ["Ratings given", reviews.length.toLocaleString("en-US")],
+          ["Average rating", reviews.length ? averageRating.toFixed(2) : "—"],
+        ]
+      : []),
+  ];
+
+  const activity = [
+    ...(reading?.finished ?? []).map((story) => ({
+      key: `finished-${story.slug}`,
+      date: story.completed_at,
+      verb: "Finished",
+      title: story.title,
+      slug: story.slug,
+      extra: "",
+    })),
+    ...reviews.flatMap((review) => {
+      const media = mediaMap.get(review.media_id);
+      return media
+        ? [
+            {
+              key: review.id as string,
+              date: review.created_at as string,
+              verb: review.review_text ? "Reviewed" : "Rated",
+              title: media.title,
+              slug: media.slug,
+              extra: ` ★ ${Number(review.rating)}`,
+            },
+          ]
+        : [];
+    }),
+  ]
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+    .slice(0, 6);
+
+  const goal = reading?.yearly_goal;
+  const goalDone = reading?.completed_this_year ?? 0;
 
   return (
-    <main className="min-h-screen bg-[#141414] p-6 text-white sm:p-8">
-      <div className="mx-auto max-w-3xl">
-        <Link
-          href="/explore"
-          className="text-[#e6a23c] transition hover:text-[#f0b34f]"
-        >
-          ← Back to Explore
-        </Link>
+    <main className="min-h-screen bg-canvas text-ink">
+      <SiteHeader />
 
-        {/* Public Profile Information */}
-        <section className="mt-10 rounded-xl border border-white/10 bg-[#1c1c1c] p-6 sm:p-8">
-          <div className="flex flex-wrap items-center gap-5">
-            {profile.avatar_url ? (
-              <img
-                src={profile.avatar_url}
-                alt={`${displayName}'s profile picture`}
-                className="h-24 w-24 rounded-full border border-white/10 object-cover"
-              />
-            ) : (
-              <div className="flex h-24 w-24 items-center justify-center rounded-full bg-[#e6a23c] text-3xl font-bold text-black">
-                {displayName[0].toUpperCase()}
-              </div>
-            )}
+      {/* Banner */}
+      <div className="relative h-56 overflow-hidden bg-raised">
+        {banner ? (
+          <img
+            src={banner}
+            alt=""
+            className="h-full w-full scale-125 object-cover object-[50%_30%] opacity-70 blur-xl"
+          />
+        ) : (
+          <div className="h-full bg-gradient-to-br from-accent/40 via-accent/10 to-transparent" />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-canvas to-transparent" />
+      </div>
 
-            <div className="min-w-0">
-              <h1 className="break-words text-3xl font-bold">
-                {displayName}
-              </h1>
-
-              <p className="mt-1 text-gray-400">
-                @{profile.username}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-8 border-t border-white/10 pt-6">
-            <h2 className="font-semibold">About Me</h2>
-
-            <p className="mt-3 whitespace-pre-wrap text-gray-400">
-              {profile.bio || "This reader hasn't written a bio yet."}
+      <div className="relative mx-auto -mt-20 max-w-6xl px-6 pb-16">
+        <header className="flex flex-wrap items-end gap-5">
+          <Avatar
+            name={displayName}
+            url={profile.avatar_url}
+            className="h-32 w-32 text-5xl ring-4 ring-canvas"
+          />
+          <div className="min-w-0 flex-1 pb-1">
+            <h1 className="break-words text-4xl font-bold">{displayName}</h1>
+            <p className="mt-1 text-sm text-ink-soft">
+              @{profile.username} · Member since{" "}
+              {formatDate(profile.created_at, { month: "long", year: "numeric" })}
             </p>
           </div>
-
           {isOwnProfile && (
-            <div className="mt-6">
-              <Link
-                href="/profile/edit"
-                className="inline-block rounded-lg bg-[#e6a23c] px-5 py-2 font-semibold text-black transition hover:bg-[#f0b34f]"
-              >
-                Edit Profile
-              </Link>
-            </div>
+            <Link
+              href="/profile/edit"
+              className="rounded-lg bg-accent px-5 py-2 font-semibold text-black hover:bg-accent-hover"
+            >
+              Edit profile
+            </Link>
           )}
-        </section>
+        </header>
 
-        {/* Review Statistics and Reviews */}
-        <section className="mt-8 space-y-5">
-          <h2 className="text-2xl font-bold">Reviews</h2>
+        {updated === "true" && isOwnProfile && (
+          <p role="status" className="mt-6 rounded-lg bg-green-500/10 p-3 text-sm text-success">
+            Your profile was updated.
+          </p>
+        )}
 
-          {!user ? (
-            <div className="rounded-xl border border-white/10 bg-[#1c1c1c] p-6">
-              <p className="text-sm text-gray-400">
-                Log in to view this reader's community reviews and ratings.
-              </p>
+        <p className="mt-6 max-w-3xl whitespace-pre-wrap break-words leading-7 text-ink-soft">
+          {profile.bio || "This reader hasn’t written a bio yet."}
+        </p>
+        {taste && (
+          <p className="mt-3 font-semibold text-accent-ink">{taste}</p>
+        )}
 
-              <Link
-                href={`/login?next=${encodeURIComponent(`/profile/${profile.username}`)}`}
-                className="mt-4 inline-block rounded-lg bg-[#e6a23c] px-5 py-2 font-semibold text-black"
+        {isOwnProfile && reading && !reading.shared && (
+          <p className="mt-6 rounded-lg border border-dashed border-ink/20 p-3 text-sm text-ink-muted">
+            Only you can see your reading: chapters, finished stories, what
+            you’re reading now, your taste and your goal.{" "}
+            <Link href="/profile/edit" className="text-accent-ink hover:underline">
+              Share it on your profile
+            </Link>
+          </p>
+        )}
+
+        {stats.length > 0 && (
+          <dl className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {stats.map(([label, value]) => (
+              <div
+                key={label}
+                className="flex flex-col-reverse justify-end rounded-xl border border-ink/10 bg-surface p-4"
               >
-                Log in
-              </Link>
-            </div>
-          ) : (
-            <>
-              <div className="flex flex-wrap gap-8 rounded-xl border border-white/10 bg-[#1c1c1c] p-5">
-                <div>
-                  <p className="text-2xl font-bold text-[#e6a23c]">
-                    {reviews.length}
-                  </p>
-                  <p className="text-sm text-gray-400">
-                    Total Reviews
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-2xl font-bold text-[#e6a23c]">
-                    {reviews.length > 0
-                      ? averageRating.toFixed(2)
-                      : "—"}
-                  </p>
-                  <p className="text-sm text-gray-400">
-                    Average Rating Given
-                  </p>
-                </div>
+                <dt className="mt-1 text-sm text-ink-muted">{label}</dt>
+                <dd className="text-2xl font-bold">{value}</dd>
               </div>
+            ))}
+          </dl>
+        )}
 
-              {reviews.length > 0 ? (
-                reviews.map((review) => {
-                  const media = mediaMap.get(review.media_id);
-
-                  return (
-                    <article
-                      key={review.id}
-                      className="rounded-xl border border-white/10 bg-[#1c1c1c] p-5"
+        <div className="mt-12 grid gap-12 lg:grid-cols-[1fr_300px]">
+          <div className="min-w-0 space-y-12">
+            {(favorites.length > 0 || isOwnProfile) && (
+              <Section title="Favorites">
+                {favorites.length > 0 ? (
+                  <ul className="grid grid-cols-3 gap-4 sm:grid-cols-5">
+                    {favorites.map((media) => (
+                      <li key={media.id}>
+                        <CoverLink {...media} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-ink-muted">
+                    <Link
+                      href="/profile/edit#favorites"
+                      className="text-accent-ink hover:underline"
                     >
-                      <div className="flex gap-4">
+                      Pick up to 5 favorite stories
+                    </Link>
+                    . The first one becomes your banner.
+                  </p>
+                )}
+              </Section>
+            )}
+
+            {reading && reading.current.length > 0 && (
+              <Section title="Currently reading">
+                <ul className="grid grid-cols-3 gap-4 sm:grid-cols-6">
+                  {reading.current.map((story) => (
+                    <li key={story.slug}>
+                      <CoverLink {...story} />
+                      <p className="mt-1 text-sm text-ink-muted">
+                        Ch. {Number(story.current_chapter)}
+                        {story.total_chapters
+                          ? ` of ${Number(story.total_chapters)}`
+                          : ""}
+                      </p>
+                      {story.total_chapters ? (
+                        <Meter
+                          value={story.current_chapter}
+                          max={story.total_chapters}
+                          label={`Progress in ${story.title}`}
+                        />
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
+
+            {(lists.length > 0 || isOwnProfile) && (
+              <Section
+                title="Lists"
+                action={
+                  isOwnProfile && (
+                    <Link href="/lists/new" className="text-sm text-accent-ink hover:underline">
+                      + New list
+                    </Link>
+                  )
+                }
+              >
+                {lists.length > 0 ? (
+                  <div className="grid gap-8 sm:grid-cols-2">
+                    {lists.map((list) => (
+                      <ListCard key={list.id} list={list} showOwner={false} />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-ink-muted">
+                    You haven’t made any lists yet.
+                  </p>
+                )}
+              </Section>
+            )}
+
+            <Section title="Reviews">
+              {!user ? (
+                <div className="rounded-xl border border-ink/10 bg-surface p-6">
+                  <p className="text-sm text-ink-muted">
+                    Log in to view this reader&apos;s reviews and ratings.
+                  </p>
+                  <Link
+                    href={`/login?next=${encodeURIComponent(`/profile/${profile.username}`)}`}
+                    className="mt-4 inline-block rounded-lg bg-accent px-5 py-2 font-semibold text-black"
+                  >
+                    Log in
+                  </Link>
+                </div>
+              ) : reviews.length > 0 ? (
+                <div className="space-y-4">
+                  {reviews.map((review) => {
+                    const media = mediaMap.get(review.media_id);
+
+                    return (
+                      <article
+                        key={review.id}
+                        className="flex gap-4 rounded-xl border border-ink/10 bg-surface p-5"
+                      >
                         {media?.cover_url && (
                           <img
+                            loading="lazy"
+                            decoding="async"
                             src={media.cover_url}
-                            alt={`${media.title} cover`}
+                            alt=""
                             className="h-24 w-16 shrink-0 rounded-lg object-cover"
                           />
                         )}
-
                         <div className="min-w-0 flex-1">
                           {media ? (
                             <Link
                               href={`/media/${media.slug}`}
-                              className="font-semibold text-white transition hover:text-[#e6a23c]"
+                              className="font-semibold hover:text-accent-ink"
                             >
                               {media.title}
                             </Link>
                           ) : (
-                            <p className="font-semibold text-white">
-                              Story unavailable
-                            </p>
+                            <p className="font-semibold">Story unavailable</p>
                           )}
-
-                          {media && (
-                            <p className="mt-1 text-xs text-gray-500">
-                              {media.media_type}
-                            </p>
+                          <p className="mt-1 text-sm">
+                            <span className="font-semibold text-accent-ink">
+                              ★ {Number(review.rating).toFixed(1)} / 5
+                            </span>
+                            <span className="ml-3 text-ink-muted">
+                              {shortDate(review.created_at)}
+                            </span>
+                          </p>
+                          {review.review_text && (
+                            <SpoilerReviewText
+                              text={review.review_text}
+                              containsSpoilers={review.contains_spoilers}
+                              isOwner={isOwnProfile}
+                              spoilerPendingReview={review.spoiler_pending_review}
+                            />
                           )}
-
-                          <p className="mt-2 font-semibold text-[#e6a23c]">
-                            ★ {Number(review.rating).toFixed(1)} / 5
-                          </p>
-
-                          <p className="mt-1 text-xs text-gray-500">
-                            {new Date(
-                              review.created_at
-                            ).toLocaleDateString()}
-                          </p>
                         </div>
-                      </div>
-
-                      {review.review_text && (
-                        <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-gray-300">
-                          {review.review_text}
-                        </p>
-                      )}
-                    </article>
-                  );
-                })
-              ) : (
-                <div className="rounded-xl border border-white/10 bg-[#1c1c1c] p-6">
-                  <p className="text-sm text-gray-400">
-                    This reader hasn't written any reviews yet.
-                  </p>
+                      </article>
+                    );
+                  })}
                 </div>
+              ) : (
+                <p className="text-sm text-ink-muted">
+                  {isOwnProfile
+                    ? "You haven’t written any reviews yet."
+                    : "This reader hasn’t written any reviews yet."}
+                </p>
               )}
-            </>
-          )}
-        </section>
+            </Section>
+          </div>
+
+          <aside className="space-y-12">
+            {goal ? (
+              <Section title={`${new Date().getUTCFullYear()} goal`}>
+                <p>
+                  <span className="text-2xl font-bold">{goalDone}</span>{" "}
+                  <span className="text-ink-muted">
+                    of {goal} {goal === 1 ? "story" : "stories"} finished
+                  </span>
+                </p>
+                <Meter value={goalDone} max={goal} label="Yearly goal" />
+              </Section>
+            ) : isOwnProfile && reading ? (
+              <Section title={`${new Date().getUTCFullYear()} goal`}>
+                <Link
+                  href="/profile/edit#goal"
+                  className="text-sm text-accent-ink hover:underline"
+                >
+                  Set a reading goal for this year
+                </Link>
+              </Section>
+            ) : null}
+
+            {reviews.length > 0 && (
+              <Section title="Ratings">
+                <RatingChart
+                  bars={ratingBars(reviews.map(({ rating }) => Number(rating)))}
+                />
+              </Section>
+            )}
+
+            {badges.length > 0 && (
+              <Section title="Badges">
+                <ul className="space-y-3">
+                  {badges.map((badge) => (
+                    <li key={badge.name} className="flex items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                          badge.earned
+                            ? "bg-accent text-black"
+                            : "border border-dashed border-ink/30 text-ink-faint"
+                        }`}
+                      >
+                        ★
+                      </span>
+                      <span className="text-sm">
+                        <span
+                          className={`block font-semibold ${badge.earned ? "" : "text-ink-muted"}`}
+                        >
+                          {badge.name}
+                        </span>
+                        <span className="text-ink-muted">
+                          {badge.hint}
+                          {badge.earned ? "" : " (not earned yet)"}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
+
+            {activity.length > 0 && (
+              <Section title="Recent activity">
+                <ul className="space-y-4 text-sm">
+                  {activity.map((item) => (
+                    <li key={item.key}>
+                      <span className="text-ink-muted">{item.verb} </span>
+                      <Link
+                        href={`/media/${item.slug}`}
+                        className="font-semibold hover:text-accent-ink"
+                      >
+                        {item.title}
+                      </Link>
+                      <span className="text-accent-ink">{item.extra}</span>
+                      <span className="mt-0.5 block text-xs text-ink-faint">
+                        {shortDate(item.date)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
+          </aside>
+        </div>
       </div>
     </main>
+  );
+}
+
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <div className="mb-5 flex items-end justify-between border-b border-ink/15 pb-2">
+        <h2 className="text-xl font-bold">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function CoverLink({
+  title,
+  slug,
+  cover_url,
+}: {
+  title: string;
+  slug: string;
+  cover_url: string | null;
+}) {
+  return (
+    <Link href={`/media/${slug}`} className="group block">
+      <span className="block aspect-[2/3] overflow-hidden rounded-lg bg-raised">
+        {cover_url && (
+          <img
+            loading="lazy"
+            decoding="async"
+            src={cover_url}
+            alt=""
+            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+          />
+        )}
+      </span>
+      <span className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-accent-ink">
+        {title}
+      </span>
+    </Link>
+  );
+}
+
+function Meter({
+  value,
+  max,
+  label,
+}: {
+  value: number;
+  max: number;
+  label: string;
+}) {
+  const percent = Math.min(100, Math.round((value / max) * 100));
+
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={percent}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className="mt-2 h-2 overflow-hidden rounded-full bg-ink/10"
+    >
+      <div
+        className="h-full rounded-full bg-accent-ink"
+        style={{ width: `${percent}%` }}
+      />
+    </div>
   );
 }

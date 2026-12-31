@@ -23,7 +23,7 @@ export default function MediaShelf({
     <section className="mx-auto max-w-7xl px-6 pb-12">
       <div className="mb-5 flex items-center justify-between">
         <h2 className="text-2xl font-bold">{title}</h2>
-        <Link href={href} className="text-sm text-gray-400 hover:text-white">
+        <Link href={href} className="text-sm text-ink-muted hover:text-ink">
           View all →
         </Link>
       </div>
@@ -36,15 +36,17 @@ export default function MediaShelf({
               href={`/media/${item.slug}`}
               className="group w-36 shrink-0 sm:w-44"
             >
-              <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-[#242424]">
+              <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-raised">
                 {item.cover_url ? (
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={item.cover_url}
                     alt={`${item.title} cover`}
                     className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                   />
                 ) : (
-                  <div className="flex h-full items-center justify-center text-sm text-gray-500">
+                  <div className="flex h-full items-center justify-center text-sm text-ink-faint">
                     No cover
                   </div>
                 )}
@@ -55,12 +57,12 @@ export default function MediaShelf({
                 )}
               </div>
 
-              <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-[#e6a23c]">
+              <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-accent-ink">
                 {item.title}
               </h3>
 
               {item.release_year && (
-                <p className="mt-1 text-xs text-gray-500">
+                <p className="mt-1 text-xs text-ink-faint">
                   {item.release_year}
                 </p>
               )}
@@ -68,7 +70,7 @@ export default function MediaShelf({
           ))}
         </div>
       ) : (
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-ink-faint">
           Stories will appear here as the catalog fills.
         </p>
       )}

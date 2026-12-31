@@ -1,12 +1,17 @@
 
+import type { Metadata } from "next";
 import Link from "next/link";
+import FormSubmitButton from "../../components/form-submit-button";
 import { redirect } from "next/navigation";
+import { getCurrentUser } from "../../lib/supabase/current-user";
 import { createClient } from "../../lib/supabase/server";
 import SiteHeader from "../../components/site-header";
 import { deleteReview } from "../media/[slug]/actions";
 import LibraryBrowser, {
   type LibraryLog,
 } from "../../components/library-browser";
+
+export const metadata: Metadata = { title: "Dashboard" };
 
 const readingStatuses = [
   { value: "reading", label: "Currently Reading" },
@@ -16,17 +21,26 @@ const readingStatuses = [
   { value: "plan_to_read", label: "Plan to Read" },
 ];
 
+const libraryMessages: Record<string, { ok: boolean; text: string }> = {
+  updated: { ok: true, text: "Your library was updated." },
+  invalid: {
+    ok: false,
+    text: "Check your reading progress. The current chapter can’t be higher than the total.",
+  },
+  "not-found": { ok: false, text: "That story is no longer in your library." },
+  error: { ok: false, text: "Unable to update your library. Please try again." },
+};
+
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ reviewError?: string }>;
+  searchParams: Promise<{ reviewError?: string; library?: string }>;
 }) {
-  const { reviewError: deleteReviewError } = await searchParams;
+  const { reviewError: deleteReviewError, library } = await searchParams;
+  const message = libraryMessages[library ?? ""];
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     redirect("/login");
@@ -97,7 +111,9 @@ export default async function DashboardPage({
   }
 
   const reviewError = reviewQueryError || deleteReviewError;
-  const readingLogs = logs ?? [];
+  // 18+ stories come back without their details while the setting is off.
+  const readingLogs = (logs ?? []).filter((log) => log.media);
+  const hiddenCount = (logs ?? []).length - readingLogs.length;
 
   const getCount = (status: string) =>
     readingLogs.filter((log) => log.status === status).length;
@@ -105,13 +121,13 @@ export default async function DashboardPage({
   const totalStories = readingLogs.length;
 
   return (
-    <main className="min-h-screen bg-[#141414] text-white">
+    <main className="min-h-screen bg-canvas text-ink">
       <SiteHeader />
 
       <div className="mx-auto max-w-6xl px-6 py-8">
         {/* Welcome */}
         <section className="py-10">
-          <p className="text-sm font-semibold tracking-widest text-[#e6a23c]">
+          <p className="text-sm font-semibold tracking-widest text-accent-ink">
             YOUR DASHBOARD
           </p>
 
@@ -119,7 +135,7 @@ export default async function DashboardPage({
             Welcome, {displayName}!
           </h1>
 
-          <p className="mt-3 text-gray-400">
+          <p className="mt-3 text-ink-muted">
             Keep track of your favorite stories and reading progress.
           </p>
         </section>
@@ -129,22 +145,43 @@ export default async function DashboardPage({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-2xl font-bold">My Library</h2>
-              <p className="mt-2 text-sm text-gray-400">
+              <p className="mt-2 text-sm text-ink-muted">
                 Your personal reading collection.
               </p>
             </div>
 
-            <Link
-              href="/explore"
-              className="rounded-lg bg-[#e6a23c] px-5 py-2 text-sm font-semibold text-black hover:bg-[#f0b34f]"
-            >
-              + Add Stories
-            </Link>
+            <div className="flex gap-3">
+              <Link
+                href="/dashboard/import"
+                className="rounded-lg border border-ink/20 px-5 py-2 text-sm font-semibold hover:bg-ink/10"
+              >
+                Import a list
+              </Link>
+              <Link
+                href="/explore"
+                className="rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-black hover:bg-accent-hover"
+              >
+                + Add Stories
+              </Link>
+            </div>
           </div>
+
+          {message && (
+            <p
+              role="status"
+              className={`mt-6 rounded-lg p-3 text-sm ${
+                message.ok
+                  ? "bg-green-500/10 text-success"
+                  : "bg-red-500/10 text-danger"
+              }`}
+            >
+              {message.text}
+            </p>
+          )}
 
           {/* Error Message */}
           {error ? (
-            <div className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-400">
+            <div className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-danger">
               Unable to load your library. Please refresh the page.
             </div>
           ) : (
@@ -154,13 +191,13 @@ export default async function DashboardPage({
                 {readingStatuses.map((status) => (
                   <div
                     key={status.value}
-                    className="rounded-xl border border-white/10 bg-[#1c1c1c] p-4"
+                    className="rounded-xl border border-ink/10 bg-surface p-4"
                   >
-                    <p className="text-2xl font-bold text-[#e6a23c]">
+                    <p className="text-2xl font-bold text-accent-ink">
                       {getCount(status.value)}
                     </p>
 
-                    <p className="mt-2 text-sm text-gray-400">
+                    <p className="mt-2 text-sm text-ink-muted">
                       {status.label}
                     </p>
                   </div>
@@ -168,8 +205,8 @@ export default async function DashboardPage({
               </div>
 
               {/* Total Stories */}
-              <div className="mt-6 rounded-xl border border-white/10 bg-[#1c1c1c] p-5">
-                <p className="text-sm text-gray-400">
+              <div className="mt-6 rounded-xl border border-ink/10 bg-surface p-5">
+                <p className="text-sm text-ink-muted">
                   Total Stories in Your Library
                 </p>
 
@@ -177,6 +214,20 @@ export default async function DashboardPage({
                   {totalStories}
                 </p>
               </div>
+
+              {hiddenCount > 0 && (
+                <p className="mt-6 rounded-lg border border-dashed border-ink/20 p-3 text-sm text-ink-muted">
+                  {hiddenCount} 18+{" "}
+                  {hiddenCount === 1 ? "story is" : "stories are"} hidden from
+                  your library.{" "}
+                  <Link
+                    href="/account/settings"
+                    className="text-accent-ink hover:underline"
+                  >
+                    Change this in your settings
+                  </Link>
+                </p>
+              )}
 
               {/* Interactive My Library */}
               <LibraryBrowser logs={readingLogs as LibraryLog[]} />
@@ -189,17 +240,17 @@ export default async function DashboardPage({
             <h2 className="text-2xl font-bold">
               Your Reviews ({userReviews.length})
             </h2>
-            <p className="mt-2 text-sm text-gray-400">
+            <p className="mt-2 text-sm text-ink-muted">
               Edit or delete reviews you have written.
             </p>
           </div>
 
           {reviewError ? (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-400">
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-danger">
               Unable to load your reviews. Please refresh the page.
             </p>
           ) : userReviews.length === 0 ? (
-            <div className="rounded-xl border border-white/10 bg-[#1c1c1c] p-5 text-sm text-gray-400">
+            <div className="rounded-xl border border-ink/10 bg-surface p-5 text-sm text-ink-muted">
               You haven’t written any reviews yet.
             </div>
           ) : (
@@ -210,11 +261,13 @@ export default async function DashboardPage({
                 return (
                   <article
                     key={review.id}
-                    className="rounded-xl border border-white/10 bg-[#1c1c1c] p-5"
+                    className="rounded-xl border border-ink/10 bg-surface p-5"
                   >
                     <div className="flex gap-4">
                       {media?.cover_url && (
                         <img
+                          loading="lazy"
+                          decoding="async"
                           src={media.cover_url}
                           alt={`${media.title} cover`}
                           className="h-24 w-16 shrink-0 rounded-lg object-cover"
@@ -225,7 +278,7 @@ export default async function DashboardPage({
                         {media ? (
                           <Link
                             href={`/media/${media.slug}`}
-                            className="font-semibold hover:text-[#e6a23c]"
+                            className="font-semibold hover:text-accent-ink"
                           >
                             {media.title}
                           </Link>
@@ -234,21 +287,21 @@ export default async function DashboardPage({
                         )}
 
                         {media && (
-                          <p className="mt-1 text-xs capitalize text-gray-500">
+                          <p className="mt-1 text-xs capitalize text-ink-faint">
                             {media.media_type.replaceAll("_", " ")}
                           </p>
                         )}
 
-                        <p className="mt-2 font-semibold text-[#e6a23c]">
+                        <p className="mt-2 font-semibold text-accent-ink">
                           ★ {Number(review.rating).toFixed(1)} / 5
                         </p>
 
-                        <p className="mt-1 text-xs text-gray-500">
+                        <p className="mt-1 text-xs text-ink-faint">
                           {new Date(review.created_at).toLocaleDateString()}
                         </p>
 
                         {review.contains_spoilers && (
-                          <p className="mt-2 text-xs font-semibold text-amber-400">
+                          <p className="mt-2 text-xs font-semibold text-accent-ink">
                             Marked as spoiler
                           </p>
                         )}
@@ -256,7 +309,7 @@ export default async function DashboardPage({
                     </div>
 
                     {review.review_text && (
-                      <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-gray-300">
+                      <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-ink-soft">
                         {review.review_text}
                       </p>
                     )}
@@ -265,7 +318,7 @@ export default async function DashboardPage({
                       <div className="mt-4 flex gap-3">
                         <Link
                           href={`/media/${media.slug}?editReview=true#edit-review`}
-                          className="rounded-lg bg-[#e6a23c] px-4 py-2 text-sm font-semibold text-black hover:bg-[#f0b34f]"
+                          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-hover"
                         >
                           Edit
                         </Link>
@@ -287,9 +340,11 @@ export default async function DashboardPage({
                             value="dashboard"
                           />
 
-                          <button className="rounded-lg border border-red-500/40 px-4 py-2 text-sm font-semibold text-red-400 hover:bg-red-500/10">
+                          <FormSubmitButton
+ pendingText="Deleting..."
+ confirmMessage="Delete this review? This can’t be undone." className="rounded-lg border border-red-500/40 px-4 py-2 text-sm font-semibold text-danger hover:bg-red-500/10">
                             Delete
-                          </button>
+                          </FormSubmitButton>
                         </form>
                       </div>
                     )}

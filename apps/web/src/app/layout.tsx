@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import { Manrope, DM_Sans } from "next/font/google";
 import "react-phone-number-input/style.css";
 import "./globals.css";
-import NavigationCursor from "@/components/navigation-cursor";
+import { Suspense } from "react";
+import NavigationProgress from "@/components/navigation-progress";
 
 const manrope = Manrope({
   variable: "--font-manrope",
@@ -19,8 +20,13 @@ const dmSans = DM_Sans({
   display: "swap",
 });
 
+const themeScript = `try{if(localStorage.getItem("kakidoki:theme")==="light")document.documentElement.dataset.theme="light"}catch{}`;
+
 export const metadata: Metadata = {
-  title: "Kakidoki — Discover Manga",
+  title: {
+    default: "KakiDoki — Discover Manga",
+    template: "%s | KakiDoki",
+  },
   description:
     "Discover manga, track your reading journey, and connect with the community.",
 };
@@ -31,11 +37,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
+      <head>
+        {/* Runs before the page is painted, so light mode never flashes dark. */}
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body
         className={`${manrope.variable} ${dmSans.variable} antialiased`}
       >
-        <NavigationCursor />
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
         {children}
       </body>
     </html>

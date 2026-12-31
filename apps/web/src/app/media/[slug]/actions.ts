@@ -13,7 +13,7 @@ export async function submitReview(formData: FormData) {
   const containsSpoilers = formData.get("containsSpoilers") === "on";
 
   if (!mediaId || !slug || !Number.isFinite(rating)) {
-    redirect(`/media/${slug}?error=Invalid review details`);
+    redirect(`/media/${slug}?error=Invalid%20review%20details`);
   }
 
   if (
@@ -21,11 +21,11 @@ export async function submitReview(formData: FormData) {
     rating > 5 ||
     rating * 2 !== Math.round(rating * 2)
   ) {
-    redirect(`/media/${slug}?error=Rating must be between 0.5 and 5`);
+    redirect(`/media/${slug}?error=Rating%20must%20be%20between%200.5%20and%205`);
   }
 
   if (reviewText.length > 2000) {
-    redirect(`/media/${slug}?error=Review is too long`);
+    redirect(`/media/${slug}?error=Review%20is%20too%20long`);
   }
 
   const supabase = await createClient();
@@ -47,7 +47,7 @@ export async function submitReview(formData: FormData) {
     .maybeSingle();
 
   if (lookupError) {
-    redirect(`/media/${slug}?error=Unable to check existing review`);
+    redirect(`/media/${slug}?error=Unable%20to%20check%20existing%20review`);
   }
 
   let error;
@@ -439,7 +439,7 @@ export async function saveReadingLog(formData: FormData) {
   // Preserve the original started date when updating an entry.
   const { data: existingLog } = await supabase
     .from("reading_logs")
-    .select("started_at")
+    .select("started_at, completed_at")
     .eq("user_id", user.id)
     .eq("media_id", mediaId)
     .maybeSingle();
@@ -460,7 +460,8 @@ export async function saveReadingLog(formData: FormData) {
         current_chapter: currentChapter,
         total_chapters: totalChapters,
         started_at: startedAt,
-        completed_at: status === "completed" ? today : null,
+        completed_at:
+          status === "completed" ? (existingLog?.completed_at ?? today) : null,
         updated_at: new Date().toISOString(),
       },
       {
@@ -575,7 +576,7 @@ export async function updateReadingLogFromDashboard(
   // Find the user's existing reading log.
   const { data: existingLog } = await supabase
     .from("reading_logs")
-    .select("id, started_at")
+    .select("id, started_at, completed_at")
     .eq("user_id", user.id)
     .eq("media_id", mediaId)
     .maybeSingle();
@@ -598,7 +599,7 @@ export async function updateReadingLogFromDashboard(
       total_chapters: totalChapters,
       started_at: startedAt,
       completed_at:
-        status === "completed" ? today : null,
+        status === "completed" ? (existingLog.completed_at ?? today) : null,
       updated_at: new Date().toISOString(),
     })
     .eq("user_id", user.id)
