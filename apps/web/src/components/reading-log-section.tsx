@@ -155,7 +155,6 @@ export default async function ReadingLogSection({
               </form>
 
               <form action={deleteReadingLog} className="mt-4">
-                <input type="hidden" name="mediaId" value={mediaId} />
                 <input type="hidden" name="slug" value={slug} />
 
                 <FormSubmitButton

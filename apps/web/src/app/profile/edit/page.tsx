@@ -30,18 +30,31 @@ export default async function EditProfilePage({
     .single();
 
   // Missing until the matching migration runs; the fields then stay hidden.
-  const [{ data: settings }, { data: favoriteRows, error: favoritesError }] =
-    await Promise.all([
+  const [
+    { data: settings },
+    { data: favoriteRows, error: favoritesError },
+    { data: libraryRows },
+  ] = await Promise.all([
       supabase.rpc("my_reading_settings"),
       supabase
         .from("profile_favorites")
         .select("position, media(id, title, cover_url)")
         .eq("user_id", user.id)
         .order("position", { ascending: true }),
+      supabase
+        .from("reading_logs")
+        .select("media(id, title, cover_url)")
+        .eq("user_id", user.id)
+        .order("updated_at", { ascending: false })
+        .limit(300),
     ]);
-  const favorites = (favoriteRows ?? [])
-    .map((row) => row.media as unknown as PickedTitle | null)
-    .filter((media) => media !== null);
+  // 18+ stories come back without their details while the setting is off.
+  const titles = (rows: { media: unknown }[] | null) =>
+    (rows ?? [])
+      .map((row) => row.media as PickedTitle | null)
+      .filter((media) => media !== null);
+  const favorites = titles(favoriteRows);
+  const library = titles(libraryRows);
 
   if (!profile) {
     return (
@@ -177,10 +190,11 @@ export default async function EditProfilePage({
                 </p>
                 <p className="mb-3 text-xs text-ink-faint">
                   Up to 5, shown to everyone. The first one becomes your
-                  banner.
+                  banner. Pick from your library, or search for any story.
                 </p>
                 <TitlePicker
                   initial={favorites}
+                  library={library}
                   max={5}
                   label="Search for a favorite story"
                 />
