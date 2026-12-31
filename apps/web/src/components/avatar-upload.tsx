@@ -354,12 +354,12 @@ export default function AvatarUpload({
       <div className="grid gap-6 sm:grid-cols-2">
         {/* Interactive crop editor */}
         <div>
-          <p className="mb-3 text-sm font-medium text-gray-300">
+          <p className="mb-3 text-sm font-medium text-ink-soft">
             Adjust your image
           </p>
 
           <div
-            className="relative aspect-square w-full max-w-[260px] touch-none cursor-grab overflow-hidden rounded-xl border border-white/20 bg-[#222] active:cursor-grabbing"
+            className="relative aspect-square w-full max-w-[260px] touch-none cursor-grab overflow-hidden rounded-xl border border-ink/20 bg-raised active:cursor-grabbing"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -379,7 +379,7 @@ export default function AvatarUpload({
                 }}
               />
             ) : (
-              <div className="flex h-full items-center justify-center text-6xl font-bold text-[#e6a23c]">
+              <div className="flex h-full items-center justify-center text-6xl font-bold text-accent-ink">
                 {fallbackLetter}
               </div>
             )}
@@ -398,20 +398,20 @@ export default function AvatarUpload({
             <div className="pointer-events-none absolute inset-[12%] rounded-full border-2 border-white shadow-[0_0_0_999px_rgba(0,0,0,0.25)]" />
           </div>
 
-          <p className="mt-2 text-xs text-gray-500">
+          <p className="mt-2 text-xs text-ink-faint">
             Drag the image to reposition it inside the circle.
           </p>
         </div>
 
         {/* Circular preview */}
         <div>
-          <p className="mb-3 text-sm font-medium text-gray-300">
+          <p className="mb-3 text-sm font-medium text-ink-soft">
             Profile picture preview
           </p>
 
-          <div className="flex aspect-square w-full max-w-[260px] items-center justify-center rounded-xl border border-white/10 bg-[#1c1c1c]">
+          <div className="flex aspect-square w-full max-w-[260px] items-center justify-center rounded-xl border border-ink/10 bg-surface">
             {previewUrl ? (
-              <div className="relative h-40 w-40 overflow-hidden rounded-full border-2 border-[#e6a23c]">
+              <div className="relative h-40 w-40 overflow-hidden rounded-full border-2 border-accent">
                 <img
                   src={originalPreviewUrl ?? previewUrl}
                   alt="Final profile picture preview"
@@ -423,13 +423,13 @@ export default function AvatarUpload({
                 />
               </div>
             ) : (
-              <div className="flex h-40 w-40 items-center justify-center rounded-full bg-[#e6a23c] text-5xl font-bold text-black">
+              <div className="flex h-40 w-40 items-center justify-center rounded-full bg-accent text-5xl font-bold text-black">
                 {fallbackLetter}
               </div>
             )}
           </div>
 
-          <p className="mt-2 text-xs text-gray-500">
+          <p className="mt-2 text-xs text-ink-faint">
             Your preview updates as you adjust the image.
           </p>
         </div>
@@ -440,12 +440,12 @@ export default function AvatarUpload({
         <div className="flex items-center justify-between">
           <label
             htmlFor="avatar-rotation"
-            className="text-sm font-medium text-gray-300"
+            className="text-sm font-medium text-ink-soft"
           >
             Rotate image
           </label>
 
-          <span className="text-sm text-gray-400">
+          <span className="text-sm text-ink-muted">
             {rotation}°
           </span>
         </div>
@@ -460,10 +460,10 @@ export default function AvatarUpload({
           onChange={(event) =>
             handleRotationChange(Number(event.target.value))
           }
-          className="w-full accent-[#e6a23c]"
+          className="w-full accent-accent"
         />
 
-        <div className="flex justify-between text-xs text-gray-500">
+        <div className="flex justify-between text-xs text-ink-faint">
           <span>-180°</span>
           <span>0°</span>
           <span>180°</span>
@@ -475,12 +475,12 @@ export default function AvatarUpload({
         <div className="flex items-center justify-between">
           <label
             htmlFor="avatar-zoom"
-            className="text-sm font-medium text-gray-300"
+            className="text-sm font-medium text-ink-soft"
           >
             Zoom
           </label>
 
-          <span className="text-sm text-gray-400">
+          <span className="text-sm text-ink-muted">
             {zoom.toFixed(1)}x
           </span>
         </div>
@@ -495,10 +495,10 @@ export default function AvatarUpload({
           onChange={(event) =>
             handleZoomChange(Number(event.target.value))
           }
-          className="w-full accent-[#e6a23c]"
+          className="w-full accent-accent"
         />
 
-        <div className="flex justify-between text-xs text-gray-500">
+        <div className="flex justify-between text-xs text-ink-faint">
           <span>1x</span>
           <span>3x</span>
         </div>
@@ -507,7 +507,7 @@ export default function AvatarUpload({
       <button
         type="button"
         onClick={resetCrop}
-        className="rounded-lg border border-white/20 px-4 py-2 text-sm text-gray-300 transition hover:bg-white/10"
+        className="rounded-lg border border-ink/20 px-4 py-2 text-sm text-ink-soft transition hover:bg-ink/10"
       >
         Reset image adjustments
       </button>
@@ -516,15 +516,15 @@ export default function AvatarUpload({
       <div>
         <label
   htmlFor="avatar"
-  className="mb-2 block text-sm font-medium text-gray-300"
+  className="mb-2 block text-sm font-medium text-ink-soft"
 >
   Choose a profile picture
-  <span className="ml-2 text-xs font-normal text-gray-500">
+  <span className="ml-2 text-xs font-normal text-ink-faint">
     (Optional)
   </span>
 </label>
 
-<p className="mb-3 text-xs text-gray-500">
+<p className="mb-3 text-xs text-ink-faint">
   You can leave this empty and save your profile without changing
   your current picture.
 </p>
@@ -536,17 +536,17 @@ export default function AvatarUpload({
           name="avatar"
           accept="image/png,image/jpeg,image/webp"
           onChange={handleFileChange}
-          className="block w-full text-sm text-gray-400 file:mr-4 file:rounded-lg file:border-0 file:bg-[#e6a23c] file:px-4 file:py-2 file:font-semibold file:text-black hover:file:bg-[#f0b44f]"
+          className="block w-full text-sm text-ink-muted file:mr-4 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:py-2 file:font-semibold file:text-black hover:file:bg-accent-hover"
         />
 
         {selectedFileName && (
-          <p className="mt-2 text-xs text-gray-500">
+          <p className="mt-2 text-xs text-ink-faint">
             Selected: {selectedFileName}
           </p>
         )}
 
         {cropError && (
-          <p role="alert" className="mt-2 text-xs text-red-400">
+          <p role="alert" className="mt-2 text-xs text-danger">
             {cropError}
           </p>
         )}

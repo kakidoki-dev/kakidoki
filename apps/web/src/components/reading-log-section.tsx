@@ -1,5 +1,7 @@
 
 import Link from "next/link";
+import FormSubmitButton from "./form-submit-button";
+import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
 import {
   saveReadingLog,
@@ -17,23 +19,21 @@ export default async function ReadingLogSection({
 }: ReadingLogSectionProps) {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return (
-      <section className="mt-10 rounded-xl border border-white/10 bg-[#1c1c1c]">
+      <section className="mt-10 rounded-xl border border-ink/10 bg-surface">
         <div className="p-5">
           <h2 className="text-xl font-bold">My Library</h2>
 
-          <p className="mt-3 text-sm text-gray-400">
+          <p className="mt-3 text-sm text-ink-muted">
             Log in to add this story to your personal reading list.
           </p>
 
           <Link
             href={`/login?next=${encodeURIComponent(`/media/${slug}`)}`}
-            className="mt-5 inline-block rounded-lg bg-[#e6a23c] px-5 py-2 font-semibold text-black"
+            className="mt-5 inline-block rounded-lg bg-accent px-5 py-2 font-semibold text-black"
           >
             Log in to Add to Library
           </Link>
@@ -60,20 +60,20 @@ export default async function ReadingLogSection({
   ];
 
   return (
-    <section className="mt-10 rounded-xl border border-white/10 bg-[#1c1c1c]">
+    <section className="mt-10 rounded-xl border border-ink/10 bg-surface">
       <details className="group">
         <summary className="flex cursor-pointer list-none items-center justify-between p-5">
           <div>
             <h2 className="text-xl font-bold">My Library</h2>
 
-            <p className="mt-1 text-sm text-gray-400">
+            <p className="mt-1 text-sm text-ink-muted">
               {readingLog
                 ? "Manage your reading progress and status."
                 : "Add this story to your personal reading list."}
             </p>
 
             {readingLog && (
-              <span className="mt-2 inline-block text-sm font-semibold text-[#e6a23c]">
+              <span className="mt-2 inline-block text-sm font-semibold text-accent-ink">
                 {statuses.find(
                   (item) => item.value === readingLog.status
                 )?.label ?? readingLog.status}
@@ -81,12 +81,12 @@ export default async function ReadingLogSection({
             )}
           </div>
 
-          <span className="rounded-lg bg-[#e6a23c] px-5 py-2 text-sm font-semibold text-black transition hover:bg-[#f0b34f]">
+          <span className="rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-black transition hover:bg-accent-hover">
             {readingLog ? "Manage Library" : "Add to My Library"}
           </span>
         </summary>
 
-        <div className="border-t border-white/10 p-5">
+        <div className="border-t border-ink/10 p-5">
           {readingLog ? (
             <>
               <form action={saveReadingLog} className="space-y-4">
@@ -94,7 +94,7 @@ export default async function ReadingLogSection({
                 <input type="hidden" name="slug" value={slug} />
 
                 <div>
-                  <label className="mb-2 block text-sm text-gray-300">
+                  <label className="mb-2 block text-sm text-ink-soft">
                     Reading Status
                   </label>
 
@@ -102,7 +102,7 @@ export default async function ReadingLogSection({
                     name="status"
                     defaultValue={readingLog.status}
                     required
-                    className="w-full rounded-lg border border-white/10 bg-[#242424] p-3 text-white"
+                    className="w-full rounded-lg border border-ink/10 bg-raised p-3 text-ink"
                   >
                     {statuses.map((status) => (
                       <option key={status.value} value={status.value}>
@@ -114,7 +114,7 @@ export default async function ReadingLogSection({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="mb-2 block text-sm text-gray-300">
+                    <label className="mb-2 block text-sm text-ink-soft">
                       Current Chapter
                     </label>
 
@@ -125,12 +125,12 @@ export default async function ReadingLogSection({
                       step="any"
                       required
                       defaultValue={readingLog.current_chapter}
-                      className="w-full rounded-lg border border-white/10 bg-[#242424] p-3 text-white"
+                      className="w-full rounded-lg border border-ink/10 bg-raised p-3 text-ink"
                     />
                   </div>
 
                   <div>
-                    <label className="mb-2 block text-sm text-gray-300">
+                    <label className="mb-2 block text-sm text-ink-soft">
                       Total Chapters
                     </label>
 
@@ -141,29 +141,30 @@ export default async function ReadingLogSection({
                       step="any"
                       defaultValue={readingLog.total_chapters ?? ""}
                       placeholder="Unknown"
-                      className="w-full rounded-lg border border-white/10 bg-[#242424] p-3 text-white"
+                      className="w-full rounded-lg border border-ink/10 bg-raised p-3 text-ink"
                     />
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  className="w-full rounded-lg bg-[#e6a23c] px-5 py-3 font-semibold text-black transition hover:bg-[#f0b34f]"
+                <FormSubmitButton
+ pendingText="Saving..."
+                  className="w-full rounded-lg bg-accent px-5 py-3 font-semibold text-black transition hover:bg-accent-hover"
                 >
                   Update Reading Progress
-                </button>
+                </FormSubmitButton>
               </form>
 
               <form action={deleteReadingLog} className="mt-4">
                 <input type="hidden" name="mediaId" value={mediaId} />
                 <input type="hidden" name="slug" value={slug} />
 
-                <button
-                  type="submit"
-                  className="w-full rounded-lg border border-red-500/40 px-5 py-3 text-sm font-semibold text-red-400 hover:bg-red-500/10"
+                <FormSubmitButton
+ pendingText="Removing..."
+ confirmMessage="Remove this story and your progress from your library?"
+                  className="w-full rounded-lg border border-red-500/40 px-5 py-3 text-sm font-semibold text-danger hover:bg-red-500/10"
                 >
                   Remove from My Library
-                </button>
+                </FormSubmitButton>
               </form>
             </>
           ) : (
@@ -172,14 +173,14 @@ export default async function ReadingLogSection({
               <input type="hidden" name="slug" value={slug} />
 
               <div>
-                <label className="mb-2 block text-sm text-gray-300">
+                <label className="mb-2 block text-sm text-ink-soft">
                   Reading Status
                 </label>
 
                 <select
                   name="status"
                   defaultValue="reading"
-                  className="w-full rounded-lg border border-white/10 bg-[#242424] p-3 text-white"
+                  className="w-full rounded-lg border border-ink/10 bg-raised p-3 text-ink"
                 >
                   {statuses.map((status) => (
                     <option key={status.value} value={status.value}>
@@ -191,7 +192,7 @@ export default async function ReadingLogSection({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-2 block text-sm text-gray-300">
+                  <label className="mb-2 block text-sm text-ink-soft">
                     Current Chapter
                   </label>
 
@@ -202,12 +203,12 @@ export default async function ReadingLogSection({
                     step="any"
                     defaultValue="0"
                     required
-                    className="w-full rounded-lg border border-white/10 bg-[#242424] p-3 text-white"
+                    className="w-full rounded-lg border border-ink/10 bg-raised p-3 text-ink"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm text-gray-300">
+                  <label className="mb-2 block text-sm text-ink-soft">
                     Total Chapters
                   </label>
 
@@ -217,17 +218,17 @@ export default async function ReadingLogSection({
                     min="0"
                     step="any"
                     placeholder="Unknown"
-                    className="w-full rounded-lg border border-white/10 bg-[#242424] p-3 text-white"
+                    className="w-full rounded-lg border border-ink/10 bg-raised p-3 text-ink"
                   />
                 </div>
               </div>
 
-              <button
-                type="submit"
-                className="w-full rounded-lg bg-[#e6a23c] px-5 py-3 font-semibold text-black transition hover:bg-[#f0b34f]"
+              <FormSubmitButton
+ pendingText="Adding..."
+                className="w-full rounded-lg bg-accent px-5 py-3 font-semibold text-black transition hover:bg-accent-hover"
               >
                 + Add to My Library
-              </button>
+              </FormSubmitButton>
             </form>
           )}
         </div>

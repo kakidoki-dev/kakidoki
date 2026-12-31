@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useOptimistic, useRef, useState } from "react";
 import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
@@ -18,6 +18,12 @@ const options: { type: ReactionType; emoji: string; label: string }[] = [
   { type: "angry", emoji: "😡", label: "Angry" },
 ];
 
+const reportLabels: Record<string, string> = {
+  pending: "Report pending",
+  confirmed: "Report accepted",
+  rejected: "Report reviewed",
+};
+
 type Props = {
   mediaId: string;
   slug: string;
@@ -33,12 +39,25 @@ export default function ReviewReactionPicker({
   mediaId,
   slug,
   reviewId,
-  counts,
-  myReaction,
+  counts: savedCounts,
+  myReaction: savedReaction,
   disabled,
   canReport,
   reportStatus,
 }: Props) {
+  // Show the new reaction straight away; React reverts it if saving fails.
+  const [{ counts, myReaction }, applyReaction] = useOptimistic(
+    { counts: savedCounts, myReaction: savedReaction },
+    (current, chosen: ReactionType) => {
+      const next = { ...current.counts };
+      if (current.myReaction) next[current.myReaction] -= 1;
+      if (current.myReaction === chosen) {
+        return { counts: next, myReaction: null };
+      }
+      next[chosen] += 1;
+      return { counts: next, myReaction: chosen };
+    }
+  );
   const [open, setOpen] = useState(false);
   const [showCounts, setShowCounts] = useState(false);
   const [shareStatus, setShareStatus] = useState("");
@@ -88,6 +107,12 @@ export default function ReviewReactionPicker({
     }
   }
 
+  async function react(formData: FormData) {
+    applyReaction(formData.get("reactionType") as ReactionType);
+    setOpen(false);
+    await toggleReviewReaction(formData);
+  }
+
   async function handleShare() {
     const url =
       `${window.location.origin}/media/${encodeURIComponent(slug)}` +
@@ -132,7 +157,7 @@ export default function ReviewReactionPicker({
             if (event.pointerType === "mouse") scheduleMenuClose();
           }}
         >
-          <form action={toggleReviewReaction}>
+          <form action={react}>
             <input type="hidden" name="mediaId" value={mediaId} />
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="reviewId" value={reviewId} />
@@ -150,7 +175,10 @@ export default function ReviewReactionPicker({
               onPointerLeave={clearPressTimer}
               onContextMenu={(event) => event.preventDefault()}
               onClick={handleHeartClick}
-              className="rounded-full border border-white/10 px-3 py-1.5 text-sm text-gray-300 hover:border-white/30 disabled:opacity-50"
+              aria-pressed={myReaction !== null}
+              className={`rounded-full border px-3 py-1.5 text-sm text-ink-soft hover:border-ink/30 disabled:opacity-50 ${
+                myReaction ? "border-accent bg-accent/15" : "border-ink/10"
+              }`}
             >
               {displayedOption.emoji}
             </button>
@@ -164,9 +192,9 @@ export default function ReviewReactionPicker({
               onPointerLeave={scheduleMenuClose}
               className="absolute bottom-full left-0 z-10 pb-2"
             >
-              <div className="flex gap-1 rounded-lg border border-white/10 bg-[#1c1c1c] p-2 shadow-lg">
+              <div className="flex gap-1 rounded-lg border border-ink/10 bg-surface p-2 shadow-lg">
                 {options.map(({ type, emoji, label }) => (
-                  <form action={toggleReviewReaction} key={type}>
+                  <form action={react} key={type}>
                     <input type="hidden" name="mediaId" value={mediaId} />
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="reviewId" value={reviewId} />
@@ -177,7 +205,7 @@ export default function ReviewReactionPicker({
                       role="menuitem"
                       aria-label={label}
                       title={label}
-                      className="rounded px-2 py-2 hover:bg-white/10"
+                      className="rounded px-2 py-2 hover:bg-ink/10"
                     >
                       {emoji}
                     </button>
@@ -191,13 +219,13 @@ export default function ReviewReactionPicker({
         <button
           type="button"
           onClick={handleShare}
-          className="rounded-full px-3 py-1.5 text-sm text-gray-400 hover:bg-white/5 hover:text-white"
+          className="rounded-full px-3 py-1.5 text-sm text-ink-muted hover:bg-ink/5 hover:text-ink"
         >
           Share
         </button>
 
         {shareStatus && (
-          <span role="status" className="text-xs text-gray-400">
+          <span role="status" className="text-xs text-ink-muted">
             {shareStatus}
           </span>
         )}
@@ -208,8 +236,8 @@ export default function ReviewReactionPicker({
         <div className="relative flex flex-col items-end gap-1">
           {canReport &&
             (reportStatus ? (
-              <span className="px-2 py-1 text-xs text-gray-500">
-                Report pending
+              <span className="px-2 py-1 text-xs text-ink-faint">
+                {reportLabels[reportStatus] ?? "Reported"}
               </span>
             ) : (
               <form action={reportUnmarkedSpoiler}>
@@ -220,7 +248,7 @@ export default function ReviewReactionPicker({
                   type="submit"
                   aria-label="Report this review as an unmarked spoiler"
                   title="Report as spoiler"
-                  className="rounded px-2 py-1 text-sm text-gray-400 hover:bg-white/5 hover:text-white"
+                  className="rounded px-2 py-1 text-sm text-ink-muted hover:bg-ink/5 hover:text-ink"
                 >
                   ⚑
                 </button>
@@ -235,14 +263,14 @@ export default function ReviewReactionPicker({
                 aria-expanded={showCounts}
                 aria-controls={`reaction-counts-${reviewId}`}
                 onClick={() => setShowCounts((shown) => !shown)}
-                className="flex items-center gap-2 rounded-full px-2 py-1 text-sm text-gray-300 hover:bg-white/5"
+                className="flex items-center gap-2 rounded-full px-2 py-1 text-sm text-ink-soft hover:bg-ink/5"
               >
                 <span className="flex -space-x-1">
                   {activeOptions.map(({ type, emoji }) => (
                     <span
                       key={type}
                       aria-hidden="true"
-                      className="flex h-6 w-6 items-center justify-center rounded-full border border-[#1c1c1c] bg-[#2a2a2a] text-xs"
+                      className="flex h-6 w-6 items-center justify-center rounded-full border border-surface bg-raised text-xs"
                     >
                       {emoji}
                     </span>
@@ -254,12 +282,12 @@ export default function ReviewReactionPicker({
               {showCounts && (
                 <div
                   id={`reaction-counts-${reviewId}`}
-                  className="absolute bottom-full right-0 z-20 mb-2 min-w-36 rounded-lg border border-white/10 bg-[#1c1c1c] p-3 shadow-lg"
+                  className="absolute bottom-full right-0 z-20 mb-2 min-w-36 rounded-lg border border-ink/10 bg-surface p-3 shadow-lg"
                 >
                   {activeOptions.map(({ type, emoji, label }) => (
                     <div
                       key={type}
-                      className="flex items-center justify-between gap-4 py-1 text-sm text-gray-300"
+                      className="flex items-center justify-between gap-4 py-1 text-sm text-ink-soft"
                     >
                       <span>
                         {emoji} {label}
@@ -267,7 +295,7 @@ export default function ReviewReactionPicker({
                       <span>{counts[type]}</span>
                     </div>
                   ))}
-                  <div className="mt-2 border-t border-white/10 pt-2 text-sm font-semibold text-white">
+                  <div className="mt-2 border-t border-ink/10 pt-2 text-sm font-semibold text-ink">
                     Total: {totalCount}
                   </div>
                 </div>

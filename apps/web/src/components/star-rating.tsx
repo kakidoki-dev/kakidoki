@@ -20,7 +20,7 @@ export default function StarRating({
 
   if (count === 0) {
     return (
-      <p className="mt-2 text-xs text-gray-500">
+      <p className="mt-2 text-xs text-ink-faint">
         No ratings yet
       </p>
     );
@@ -37,7 +37,7 @@ export default function StarRating({
               key={index}
               className="text-sm leading-none"
               style={{
-                background: `linear-gradient(90deg, #e6a23c ${fill * 100}%, #4b5563 ${fill * 100}%)`,
+                background: `linear-gradient(90deg, var(--accent-ink) ${fill * 100}%, var(--star-empty) ${fill * 100}%)`,
                 WebkitBackgroundClip: "text",
                 WebkitTextFillColor: "transparent",
               }}
@@ -48,11 +48,11 @@ export default function StarRating({
         })}
       </div>
 
-      <span className="text-xs font-semibold text-[#e6a23c]">
+      <span className="text-xs font-semibold text-accent-ink">
         {average.toFixed(2)}
       </span>
 
-      <span className="text-xs text-gray-500">
+      <span className="text-xs text-ink-faint">
         ({count} {count === 1 ? "rating" : "ratings"})
       </span>
     </div>

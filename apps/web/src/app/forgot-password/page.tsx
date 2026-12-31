@@ -1,4 +1,5 @@
 import Link from "next/link";
+import FormSubmitButton from "../../components/form-submit-button";
 import { requestPasswordReset } from "../auth/actions";
 
 export default async function ForgotPasswordPage({
@@ -9,27 +10,27 @@ export default async function ForgotPasswordPage({
   const { error, sent } = await searchParams;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#141414] px-6 text-white">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-6 text-ink">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
           <Link href="/" className="text-4xl font-bold tracking-tight">
-            kakidoki<span className="text-[#e6a23c]">.</span>
+            kakidoki<span className="text-accent-ink">.</span>
           </Link>
           <h1 className="mt-8 text-2xl font-semibold">Forgot password?</h1>
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-ink-muted">
             Enter your account email and we’ll send a reset link if it matches
             an account.
           </p>
         </div>
 
         {error && (
-          <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-400">
+          <p className="rounded-lg bg-red-500/10 p-3 text-sm text-danger">
             {error}
           </p>
         )}
 
         {sent === "true" && (
-          <p className="rounded-lg bg-green-500/10 p-3 text-sm text-green-300">
+          <p className="rounded-lg bg-green-500/10 p-3 text-sm text-success">
             If an account matches that email, a password reset link has been
             sent. Check your inbox and spam folder.
           </p>
@@ -41,16 +42,17 @@ export default async function ForgotPasswordPage({
             type="email"
             placeholder="Email address"
             required
-            className="w-full rounded-lg border border-white/10 bg-[#202020] p-3 outline-none focus:border-[#e6a23c]"
+            className="w-full rounded-lg border border-ink/10 bg-raised p-3 outline-none focus:border-accent"
           />
 
-          <button className="w-full rounded-lg bg-[#e6a23c] p-3 font-semibold text-black transition hover:bg-[#f0b650]">
+          <FormSubmitButton
+ pendingText="Sending..." className="w-full rounded-lg bg-accent p-3 font-semibold text-black transition hover:bg-accent-hover">
             Send reset link
-          </button>
+          </FormSubmitButton>
         </form>
 
-        <p className="text-center text-sm text-gray-400">
-          <Link href="/login" className="text-[#e6a23c] hover:underline">
+        <p className="text-center text-sm text-ink-muted">
+          <Link href="/login" className="text-accent-ink hover:underline">
             Back to login
           </Link>
         </p>

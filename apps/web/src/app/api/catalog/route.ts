@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getShowAdultContent } from "../../../lib/adult-content";
 import {
   CatalogSyncError,
   getMangaUpdatesCatalogPage,
@@ -32,17 +33,7 @@ export async function GET(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  let showAdultContent = false;
-
-  if (user) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("is_adult_content_enabled")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    showAdultContent = profile?.is_adult_content_enabled ?? false;
-  }
+  const showAdultContent = user ? await getShowAdultContent(supabase) : false;
 
   try {
     const result = await getMangaUpdatesCatalogPage(
@@ -75,11 +66,7 @@ export async function GET(request: Request) {
       items: result.items.filter((item) => visibleIds.has(item.id)),
     });
   } catch (error) {
-    if (!(error instanceof CatalogSyncError)) {
-      throw error;
-    }
-
-    console.error("MangaUpdates catalog page load failed:", error.message);
+    console.error("MangaUpdates catalog page load failed:", error);
     return NextResponse.json(
       { error: "Could not load more stories right now." },
       { status: 502 }

@@ -1,5 +1,7 @@
 
 import Link from "next/link";
+import FormSubmitButton from "./form-submit-button";
+import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
 import {
   deleteReview,
@@ -28,31 +30,48 @@ export default async function ReviewSection({
 }: ReviewSectionProps) {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   // Keep individual reviews restricted to logged-in users.
   if (!user) {
+    // Visitors see the average only; the reviews themselves need an account.
+    const { data: rating } = await supabase
+      .from("media")
+      .select("average_rating, rating_count")
+      .eq("id", mediaId)
+      .maybeSingle();
+
     return (
-      <section className="mt-12 rounded-xl border border-white/10 bg-[#1c1c1c] p-6">
+      <section className="mt-12 rounded-xl border border-ink/10 bg-surface p-6">
         <h2 className="text-xl font-bold">Community Reviews</h2>
 
-        <p className="mt-3 text-sm text-gray-400">
-          Log in to view community ratings and reviews.
+        {rating && rating.rating_count > 0 && (
+          <p className="mt-3 text-accent-ink">
+            <span className="text-2xl font-bold">
+              ★ {Number(rating.average_rating).toFixed(2)}
+            </span>
+            <span className="ml-2 text-sm text-ink-muted">
+              {rating.rating_count}{" "}
+              {rating.rating_count === 1 ? "rating" : "ratings"}
+            </span>
+          </p>
+        )}
+
+        <p className="mt-3 text-sm text-ink-muted">
+          Log in to read and write reviews.
         </p>
 
         <div className="mt-5 flex gap-3">
           <Link
             href={`/login?next=${encodeURIComponent(`/media/${slug}`)}`}
-            className="rounded-lg bg-[#e6a23c] px-5 py-2 font-semibold text-black"
+            className="rounded-lg bg-accent px-5 py-2 font-semibold text-black"
           >
             Log in
           </Link>
 
           <Link
             href={`/register?next=${encodeURIComponent(`/media/${slug}`)}`}
-            className="rounded-lg border border-white/20 px-5 py-2"
+            className="rounded-lg border border-ink/20 px-5 py-2"
           >
             Register
           </Link>
@@ -166,15 +185,15 @@ export default async function ReviewSection({
           <h2 className="text-2xl font-bold">Community Reviews</h2>
 
           <div className="mt-3 flex items-center gap-3">
-            <span className="text-3xl font-bold text-[#e6a23c]">
+            <span className="text-3xl font-bold text-accent-ink">
               {media?.rating_count
                 ? Number(media.average_rating).toFixed(2)
                 : "—"}
             </span>
 
             <div>
-              <p className="text-sm text-gray-300">Average rating</p>
-              <p className="text-xs text-gray-500">
+              <p className="text-sm text-ink-soft">Average rating</p>
+              <p className="text-xs text-ink-faint">
                 {media?.rating_count ?? 0} ratings
               </p>
             </div>
@@ -186,25 +205,25 @@ export default async function ReviewSection({
       <details
         id="edit-review"
         open={openEdit}
-        className="group rounded-xl border border-white/10 bg-[#1c1c1c]"
+        className="group rounded-xl border border-ink/10 bg-surface"
       >
         <summary className="flex cursor-pointer list-none items-center justify-between p-5">
           <div>
-            <h3 className="font-semibold text-white">
+            <h3 className="font-semibold text-ink">
               {ownReview ? "Update Your Review" : "Write a Review"}
             </h3>
 
-            <p className="mt-1 text-sm text-gray-400">
+            <p className="mt-1 text-sm text-ink-muted">
               Share your thoughts about this story.
             </p>
           </div>
 
-          <span className="rounded-lg bg-[#e6a23c] px-5 py-2 text-sm font-semibold text-black transition hover:bg-[#f0b34f]">
+          <span className="rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-black transition hover:bg-accent-hover">
             {ownReview ? "Edit Review" : "Write a Review"}
           </span>
         </summary>
 
-        <div className="border-t border-white/10 p-5">
+        <div className="border-t border-ink/10 p-5">
           <form action={submitReview} className="space-y-4">
             <input type="hidden" name="mediaId" value={mediaId} />
             <input type="hidden" name="slug" value={slug} />
@@ -212,7 +231,7 @@ export default async function ReviewSection({
             <div>
               <label
                 htmlFor="rating"
-                className="mb-2 block text-sm text-gray-300"
+                className="mb-2 block text-sm text-ink-soft"
               >
                 Your Rating
               </label>
@@ -222,7 +241,7 @@ export default async function ReviewSection({
                 name="rating"
                 defaultValue={ownReview?.rating ?? "5"}
                 required
-                className="w-full rounded-lg border border-white/10 bg-[#242424] p-3 text-white"
+                className="w-full rounded-lg border border-ink/10 bg-raised p-3 text-ink"
               >
                 <option value="5">5 - Excellent</option>
                 <option value="4.5">4.5 - Great</option>
@@ -240,7 +259,7 @@ export default async function ReviewSection({
             <div>
               <label
                 htmlFor="reviewText"
-                className="mb-2 block text-sm text-gray-300"
+                className="mb-2 block text-sm text-ink-soft"
               >
                 Your Review
               </label>
@@ -252,11 +271,11 @@ export default async function ReviewSection({
                 maxLength={2000}
                 rows={5}
                 placeholder="Share your thoughts about this story..."
-                className="w-full rounded-lg border border-white/10 bg-[#242424] p-3 text-white placeholder:text-gray-500"
+                className="w-full rounded-lg border border-ink/10 bg-raised p-3 text-ink placeholder:text-ink-faint"
               />
             </div>
 
-            <label className="flex items-center gap-2 text-sm text-gray-300">
+            <label className="flex items-center gap-2 text-sm text-ink-soft">
               <input
                 type="checkbox"
                 name="containsSpoilers"
@@ -265,12 +284,12 @@ export default async function ReviewSection({
                   ownReview?.spoiler_locked ||
                   ownReview?.spoiler_pending_review
                 }
-                className="accent-[#e6a23c]"
+                className="accent-accent"
               />
               This review contains spoilers
               {(ownReview?.spoiler_locked ||
                 ownReview?.spoiler_pending_review) && (
-                <span className="text-xs text-gray-500">
+                <span className="text-xs text-ink-faint">
                   {ownReview.spoiler_pending_review
                     ? "A moderator flagged this review for a second review. You can edit or delete the review, but can’t remove this label."
                     : "A moderator marked this review as a spoiler. You can edit or delete the review, but can’t remove this label."}
@@ -278,12 +297,12 @@ export default async function ReviewSection({
               )}
             </label>
 
-            <button
-              type="submit"
-              className="rounded-lg bg-[#e6a23c] px-6 py-3 font-semibold text-black hover:bg-[#f0b34f]"
+            <FormSubmitButton
+ pendingText="Saving..."
+              className="rounded-lg bg-accent px-6 py-3 font-semibold text-black hover:bg-accent-hover"
             >
               {ownReview ? "Update Review" : "Submit Review"}
-            </button>
+            </FormSubmitButton>
           </form>
 
           {ownReview && (
@@ -291,12 +310,13 @@ export default async function ReviewSection({
               <input type="hidden" name="mediaId" value={mediaId} />
               <input type="hidden" name="slug" value={slug} />
 
-              <button
-                type="submit"
-                className="rounded-lg border border-red-500/40 px-6 py-3 font-semibold text-red-400 transition hover:bg-red-500/10"
+              <FormSubmitButton
+ pendingText="Deleting..."
+ confirmMessage="Delete this review? This can’t be undone."
+                className="rounded-lg border border-red-500/40 px-6 py-3 font-semibold text-danger transition hover:bg-red-500/10"
               >
                 Delete Review
-              </button>
+              </FormSubmitButton>
             </form>
           )}
         </div>
@@ -319,9 +339,8 @@ export default async function ReviewSection({
               <article
                 key={review.id}
                 id={`review-${review.id}`}
-                className="rounded-xl border border-white/10 bg-[#1c1c1c] p-5"
+                className="rounded-xl border border-ink/10 bg-surface p-5"
               >
-                {/* Reviewer Identity */}
                 {/* Reviewer Identity */}
 <div className="flex items-center justify-between gap-3">
   {reviewer?.username ? (
@@ -333,47 +352,47 @@ export default async function ReviewSection({
         <img
           src={reviewer.avatar_url}
           alt={`${reviewerName}'s profile picture`}
-          className="h-11 w-11 shrink-0 rounded-full border border-white/10 object-cover"
+          className="h-11 w-11 shrink-0 rounded-full border border-ink/10 object-cover"
         />
       ) : (
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e6a23c] font-bold text-black">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent font-bold text-black">
           {reviewerName[0].toUpperCase()}
         </div>
       )}
 
       <div className="min-w-0">
-        <p className="truncate font-semibold text-white transition group-hover:text-[#e6a23c]">
+        <p className="truncate font-semibold text-ink transition group-hover:text-accent-ink">
           {reviewerName}
         </p>
 
-        <p className="truncate text-xs text-gray-500">
+        <p className="truncate text-xs text-ink-faint">
           @{reviewer.username}
         </p>
       </div>
     </Link>
   ) : (
     <div className="flex min-w-0 items-center gap-3">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e6a23c] font-bold text-black">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent font-bold text-black">
         {reviewerName[0].toUpperCase()}
       </div>
 
       <div className="min-w-0">
-        <p className="truncate font-semibold text-white">
+        <p className="truncate font-semibold text-ink">
           {reviewerName}
         </p>
-        <p className="truncate text-xs text-gray-500">Reader</p>
+        <p className="truncate text-xs text-ink-faint">Reader</p>
       </div>
     </div>
   )}
 
-  <span className="shrink-0 text-xs text-gray-500">
+  <span className="shrink-0 text-xs text-ink-faint">
     {new Date(review.created_at).toLocaleDateString()}
   </span>
 </div>
 
                 {/* Review Rating */}
                 <div className="mt-4">
-                  <span className="font-semibold text-[#e6a23c]">
+                  <span className="font-semibold text-accent-ink">
                     ★ {Number(review.rating).toFixed(1)} / 5
                   </span>
                 </div>
@@ -398,12 +417,12 @@ export default async function ReviewSection({
                       <input type="hidden" name="mediaId" value={mediaId} />
                       <input type="hidden" name="slug" value={slug} />
                       <input type="hidden" name="reviewId" value={review.id} />
-                      <button
-                        type="submit"
-                        className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-gray-400 hover:border-white/30 hover:text-white"
+                      <FormSubmitButton
+ pendingText="Flagging..."
+                        className="rounded-lg border border-ink/10 px-3 py-1.5 text-sm text-ink-muted hover:border-ink/30 hover:text-ink"
                       >
                         Flag for second review
-                      </button>
+                      </FormSubmitButton>
                     </form>
                   )}
 
@@ -430,7 +449,7 @@ export default async function ReviewSection({
             );
           })
         ) : (
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-ink-faint">
             No reviews yet. Be the first to share your thoughts!
           </p>
         )}

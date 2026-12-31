@@ -31,7 +31,7 @@ export function ReviewSpoilerProvider({
             type="button"
             aria-pressed={hideSpoilers}
             onClick={() => setHideSpoilers((hidden) => !hidden)}
-            className="rounded-full border border-white/10 px-3 py-1.5 text-sm text-gray-300 hover:border-white/30"
+            className="rounded-full border border-ink/10 px-3 py-1.5 text-sm text-ink-soft hover:border-ink/30"
           >
             Hide Spoilers: {hideSpoilers ? "ON" : "OFF"}
           </button>
@@ -59,11 +59,11 @@ export function SpoilerReviewText({
   if (isOwner && spoilerPendingReview) {
     return (
       <div className="mt-3 space-y-3">
-        <p className="rounded-lg border border-[#e6a23c]/20 bg-[#e6a23c]/5 p-3 text-sm text-gray-300">
+        <p className="rounded-lg border border-accent/20 bg-accent/5 p-3 text-sm text-ink-soft">
           A moderator flagged this review for a second review. You can still
           edit or delete it, but can’t remove the spoiler mark.
         </p>
-        <p className="whitespace-pre-wrap text-sm leading-7 text-gray-300">
+        <p className="whitespace-pre-wrap text-sm leading-7 text-ink-soft">
           {text}
         </p>
       </div>
@@ -72,22 +72,22 @@ export function SpoilerReviewText({
 
   if (isOwner || !containsSpoilers || !hideSpoilers || revealed) {
     return (
-      <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-gray-300">
+      <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-ink-soft">
         {text}
       </p>
     );
   }
 
   return (
-    <div className="mt-3 rounded-lg border border-white/10 bg-[#242424] p-4">
-      <p className="text-sm font-semibold text-gray-200">🤢 Spoiler</p>
-      <p className="mt-1 text-sm text-gray-400">
+    <div className="mt-3 rounded-lg border border-ink/10 bg-raised p-4">
+      <p className="text-sm font-semibold text-ink-soft">🤢 Spoiler</p>
+      <p className="mt-1 text-sm text-ink-muted">
         This review contains spoilers.
       </p>
       <button
         type="button"
         onClick={() => setRevealed(true)}
-        className="mt-3 rounded-lg border border-white/20 px-3 py-1.5 text-sm text-white hover:bg-white/5"
+        className="mt-3 rounded-lg border border-ink/20 px-3 py-1.5 text-sm text-ink hover:bg-ink/5"
       >
         Reveal spoiler
       </button>

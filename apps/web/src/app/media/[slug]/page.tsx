@@ -1,14 +1,44 @@
 import ReviewSection from "../../../components/review-section";
+import type { Metadata } from "next";
+import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { needsDetails, scheduleDetails } from "../../../lib/catalog/mangaupdates";
 import { createClient } from "../../../lib/supabase/server";
 import SiteHeader from "../../../components/site-header";
 import ReadingLogSection from "../../../components/reading-log-section";
+import AddToList from "../../../components/add-to-list";
+import MediaTags from "../../../components/media-tags";
+import ChapterDiscussion from "../../../components/chapter-discussion";
 
 
 type MediaPageProps = {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ editReview?: string }>;
+  searchParams: Promise<{
+    editReview?: string;
+    error?: string;
+    library?: string;
+    review?: string;
+    tags?: string;
+  }>;
+};
+
+type Message = { ok: boolean; text: string };
+
+const reviewMessages: Record<string, Message> = {
+  success: { ok: true, text: "Your review was saved." },
+  deleted: { ok: true, text: "Your review was deleted." },
+};
+
+const libraryMessages: Record<string, Message> = {
+  saved: { ok: true, text: "Your library was updated." },
+  removed: { ok: true, text: "Removed from your library." },
+  listed: { ok: true, text: "Added to your list." },
+  invalid: {
+    ok: false,
+    text: "Check your reading progress. The current chapter can’t be higher than the total.",
+  },
+  error: { ok: false, text: "Unable to update your library. Please try again." },
 };
 
 function cleanSynopsis(value: string | null) {
@@ -47,15 +77,10 @@ function cleanSynopsis(value: string | null) {
     .trim();
 }
 
-export default async function MediaPage({
-  params,
-  searchParams,
-}: MediaPageProps) {
-  const { slug } = await params;
-  const { editReview } = await searchParams;
+// Shared by the page and its metadata, so the title is only loaded once.
+const getMedia = cache(async (slug: string) => {
   const supabase = await createClient();
-
-  const { data: media, error } = await supabase
+  const { data } = await supabase
     .from("media")
     .select(`
       id,
@@ -69,31 +94,88 @@ export default async function MediaPage({
       cover_url,
       release_year,
       external_source,
-      external_id
+      external_id,
+      created_at,
+      updated_at
     `)
     .eq("slug", slug)
     .maybeSingle();
 
-  if (error || !media) {
+  return data;
+});
+
+export async function generateMetadata({
+  params,
+}: MediaPageProps): Promise<Metadata> {
+  const media = await getMedia((await params).slug);
+  if (!media) return { title: "Story not found" };
+
+  const description =
+    cleanSynopsis(media.description).slice(0, 160) ||
+    `Track and review ${media.title} on KakiDoki.`;
+
+  return {
+    title: media.title,
+    description,
+    openGraph: {
+      title: media.title,
+      description,
+      images: media.cover_url ? [media.cover_url] : [],
+    },
+  };
+}
+
+export default async function MediaPage({
+  params,
+  searchParams,
+}: MediaPageProps) {
+  const { slug } = await params;
+  const { editReview, error: actionError, library, review, tags } =
+    await searchParams;
+  const message: Message | undefined = actionError
+    ? { ok: false, text: actionError }
+    : tags === "saved"
+      ? { ok: true, text: "Your tags were saved." }
+      : (reviewMessages[review ?? ""] ?? libraryMessages[library ?? ""]);
+  const media = await getMedia(slug);
+
+  if (!media) {
     notFound();
+  }
+
+  if (media.external_source === "mangaupdates" && needsDetails(media)) {
+    scheduleDetails([media.external_id]);
   }
 
   const mediaType = media.media_type.replace("_", " ");
 
   return (
-    <main className="min-h-screen bg-[#141414] text-white">
+    <main className="min-h-screen bg-canvas text-ink">
       <SiteHeader />
 
       <div className="mx-auto max-w-6xl px-6 py-10">
         <Link
           href="/explore"
-          className="text-sm text-[#e6a23c] hover:underline"
+          className="text-sm text-accent-ink hover:underline"
         >
           ← Back to Explore
         </Link>
 
+        {message && (
+          <p
+            role="status"
+            className={`mt-6 rounded-lg p-3 text-sm ${
+              message.ok
+                ? "bg-green-500/10 text-success"
+                : "bg-red-500/10 text-danger"
+            }`}
+          >
+            {message.text}
+          </p>
+        )}
+
         <section className="mt-8 grid gap-10 md:grid-cols-[280px_1fr]">
-          <div className="overflow-hidden rounded-xl bg-[#242424]">
+          <div className="self-start overflow-hidden rounded-xl bg-raised">
             {media.cover_url ? (
               <img
                 src={media.cover_url}
@@ -101,62 +183,62 @@ export default async function MediaPage({
                 className="w-full object-cover"
               />
             ) : (
-              <div className="flex aspect-[2/3] items-center justify-center text-gray-500">
+              <div className="flex aspect-[2/3] items-center justify-center text-ink-faint">
                 No cover available
               </div>
             )}
           </div>
 
           <div>
-            <p className="text-sm font-semibold uppercase tracking-widest text-[#e6a23c]">
+            <p className="text-sm font-semibold uppercase tracking-widest text-accent-ink">
               {mediaType}
             </p>
 
             <h1 className="mt-3 text-4xl font-bold">{media.title}</h1>
 
             {media.alternative_titles.length > 0 && (
-              <p className="mt-3 text-sm text-gray-500">
+              <p className="mt-3 text-sm text-ink-faint">
                 Also known as: {media.alternative_titles.join(", ")}
               </p>
             )}
 
             <div className="mt-6 flex flex-wrap gap-2">
               {media.status && (
-                <span className="rounded-full bg-white/10 px-3 py-1 text-sm capitalize">
+                <span className="rounded-full bg-ink/10 px-3 py-1 text-sm capitalize">
                   {media.status}
                 </span>
               )}
 
               {media.release_year && (
-                <span className="rounded-full bg-white/10 px-3 py-1 text-sm">
+                <span className="rounded-full bg-ink/10 px-3 py-1 text-sm">
                   {media.release_year}
                 </span>
               )}
 
-              <span className="rounded-full bg-white/10 px-3 py-1 text-sm capitalize">
+              <span className="rounded-full bg-ink/10 px-3 py-1 text-sm capitalize">
                 {media.content_rating === "adult"
                   ? "18+"
                   : media.content_rating}
               </span>
             </div>
 
-            <div className="mt-10 border-t border-white/10 pt-6">
+            <div className="mt-10 border-t border-ink/10 pt-6">
               <h2 className="text-xl font-semibold">Synopsis</h2>
 
-              <p className="mt-4 whitespace-pre-line leading-7 text-gray-400">
+              <p className="mt-4 whitespace-pre-line leading-7 text-ink-muted">
                 {cleanSynopsis(media.description) ||
                   "No clean synopsis is available yet."}
               </p>
             </div>
 
             {media.external_source === "mangaupdates" && media.external_id && (
-              <p className="mt-4 text-xs text-gray-500">
+              <p className="mt-4 text-xs text-ink-faint">
                 Catalog details from{" "}
                 <a
                   href={`https://www.mangaupdates.com/series/${media.external_id}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-[#e6a23c] hover:underline"
+                  className="text-accent-ink hover:underline"
                 >
                   MangaUpdates
                 </a>
@@ -166,13 +248,16 @@ export default async function MediaPage({
 
           </div>
         </section>
+        <MediaTags mediaId={media.id} slug={media.slug} />
         <ReadingLogSection mediaId={media.id} slug={media.slug} />
+        <AddToList mediaId={media.id} slug={media.slug} />
+        <ChapterDiscussion mediaId={media.id} slug={media.slug} />
+        <ReviewSection
+          mediaId={media.id}
+          slug={media.slug}
+          openEdit={editReview === "true"}
+        />
       </div>
-      <ReviewSection
-        mediaId={media.id}
-        slug={media.slug}
-        openEdit={editReview === "true"}
-      />
     </main>
   );
 }

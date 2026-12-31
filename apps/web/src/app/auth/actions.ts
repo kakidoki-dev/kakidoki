@@ -2,8 +2,21 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { safeRedirectPath } from "@/lib/safe-redirect";
+import { isUuid } from "@/lib/uuid";
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+
+function verifyEmailUrl(formData: FormData, extra: Record<string, string> = {}) {
+  const next = String(formData.get("next") ?? "");
+  const params = new URLSearchParams({
+    email: String(formData.get("email") ?? "").trim(),
+    ...(next ? { next } : {}),
+    ...extra,
+  });
+
+  return `/verify-email?${params.toString()}`;
+}
 
 export async function register(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
@@ -39,10 +52,10 @@ export async function register(formData: FormData) {
   }
 
   if (data.session) {
-    redirect("/");
+    redirect(safeRedirectPath(String(formData.get("next") ?? "")));
   }
 
-  redirect(`/verify-email?email=${encodeURIComponent(email)}`);
+  redirect(verifyEmailUrl(formData));
 }
 
 export async function verifySignupCode(formData: FormData) {
@@ -51,9 +64,9 @@ export async function verifySignupCode(formData: FormData) {
 
   if (!email || !/^\d{6}$/.test(token)) {
     redirect(
-      `/verify-email?email=${encodeURIComponent(email)}&error=${encodeURIComponent(
-        "Enter the six-digit code from your email."
-      )}`
+      verifyEmailUrl(formData, {
+        error: "Enter the six-digit code from your email.",
+      })
     );
   }
 
@@ -66,14 +79,15 @@ export async function verifySignupCode(formData: FormData) {
 
   if (error) {
     redirect(
-      `/verify-email?email=${encodeURIComponent(email)}&error=${encodeURIComponent(
-        "That code is invalid or expired. Request a new one and try again."
-      )}`
+      verifyEmailUrl(formData, {
+        error:
+          "That code is invalid or expired. Request a new one and try again.",
+      })
     );
   }
 
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect(safeRedirectPath(String(formData.get("next") ?? "")));
 }
 
 export async function resendSignupCode(formData: FormData) {
@@ -95,15 +109,14 @@ export async function resendSignupCode(formData: FormData) {
   });
 
   if (error) {
-    redirect(
-      `/verify-email?email=${encodeURIComponent(email)}&error=${encodeURIComponent(
-        error.message
-      )}`
-    );
+    redirect(verifyEmailUrl(formData, { error: error.message }));
   }
 
   redirect(
-    `/verify-email?email=${encodeURIComponent(email)}&success=resent&sentAt=${Date.now()}`
+    verifyEmailUrl(formData, {
+      success: "resent",
+      sentAt: String(Date.now()),
+    })
   );
 }
 
@@ -132,10 +145,7 @@ export async function login(formData: FormData) {
     redirect(`/login?${params.toString()}`);
   }
 
-  const safeNext =
-    next.startsWith("/") && !next.startsWith("//") ? next : "/";
-
-  redirect(safeNext);
+  redirect(safeRedirectPath(next));
 }
 
 export async function logout() {
@@ -169,6 +179,25 @@ export async function updateProfile(formData: FormData) {
 
   if (bio.length > 250) {
     redirect("/profile/edit?error=Bio%20must%20be%20250%20characters%20or%20less");
+  }
+
+  // Only present when the form showed these fields.
+  const hasReadingSettings = formData.get("hasReadingSettings") === "1";
+  const goalText = String(formData.get("yearlyGoal") ?? "").trim();
+  const yearlyGoal = goalText ? Number(goalText) : null;
+  const favoriteIds = formData.getAll("mediaId").map(String).filter(isUuid);
+
+  if (
+    yearlyGoal !== null &&
+    !(Number.isInteger(yearlyGoal) && yearlyGoal >= 1 && yearlyGoal <= 1000)
+  ) {
+    redirect(
+      "/profile/edit?error=Your%20yearly%20goal%20must%20be%20between%201%20and%201%2C000"
+    );
+  }
+
+  if (favoriteIds.length > 5) {
+    redirect("/profile/edit?error=Choose%20up%20to%205%20favorites");
   }
 
   const supabase = await createClient();
@@ -243,6 +272,10 @@ export async function updateProfile(formData: FormData) {
       display_name: displayName || null,
       bio: bio || null,
       avatar_url: avatarUrl,
+      ...(hasReadingSettings && {
+        show_reading: formData.get("showReading") === "on",
+        yearly_goal: yearlyGoal,
+      }),
       updated_at: new Date().toISOString(),
     })
     .eq("id", user.id);
@@ -253,6 +286,20 @@ export async function updateProfile(formData: FormData) {
     }
 
     redirect("/profile/edit?error=Unable%20to%20update%20profile");
+  }
+
+  if (hasReadingSettings) {
+    const { error: favoritesError } = await supabase.rpc(
+      "set_profile_favorites",
+      { p_media_ids: favoriteIds }
+    );
+
+    if (favoritesError) {
+      console.error("Saving favorites failed:", favoritesError.message);
+      redirect(
+        "/profile/edit?error=Your%20profile%20was%20saved%2C%20but%20your%20favorites%20were%20not"
+      );
+    }
   }
 
   revalidatePath("/profile");
