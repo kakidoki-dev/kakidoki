@@ -2,6 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import {
+  blockedLanguageMessage,
+  hasBlockedLanguage,
+} from "../../../lib/blocked-language";
 import { createClient } from "../../../lib/supabase/server";
 import { cleanTags } from "../../../lib/tags";
 
@@ -38,6 +42,8 @@ export async function addChapterComment(formData: FormData) {
   if (!body || body.length > 2000) {
     fail("Comments need between 1 and 2,000 characters.");
   }
+
+  if (await hasBlockedLanguage(supabase, body)) fail(blockedLanguageMessage);
 
   // The database also checks that this reader has reached the chapter.
   const { error } = await supabase

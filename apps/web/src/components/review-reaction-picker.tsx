@@ -1,22 +1,16 @@
 "use client";
 
-import { useOptimistic, useRef, useState } from "react";
-import type {
-  MouseEvent as ReactMouseEvent,
-  PointerEvent as ReactPointerEvent,
-} from "react";
-import { reportUnmarkedSpoiler } from "../app/media/[slug]/actions";
-import { toggleReviewReaction } from "../app/media/[slug]/actions";
-
-export type ReactionType = "heart" | "sad" | "funny" | "angry";
-export type ReactionCounts = Record<ReactionType, number>;
-
-const options: { type: ReactionType; emoji: string; label: string }[] = [
-  { type: "heart", emoji: "❤️", label: "Heart" },
-  { type: "sad", emoji: "😢", label: "Sad" },
-  { type: "funny", emoji: "😂", label: "Funny" },
-  { type: "angry", emoji: "😡", label: "Angry" },
-];
+import { startTransition, useOptimistic, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import {
+  reportUnmarkedSpoiler,
+  toggleReaction,
+} from "../app/media/[slug]/actions";
+import {
+  reactionOptions as options,
+  type ReactionCounts,
+  type ReactionType,
+} from "../lib/reactions";
 
 const reportLabels: Record<string, string> = {
   pending: "Report pending",
@@ -25,25 +19,28 @@ const reportLabels: Record<string, string> = {
 };
 
 type Props = {
+  // Chapter comments use the same reactions, without sharing or reporting.
+  target?: "review" | "comment";
   mediaId: string;
   slug: string;
   reviewId: string;
   counts: ReactionCounts;
   myReaction: ReactionType | null;
-  disabled: boolean;
-  canReport: boolean;
-  reportStatus: string | null;
+  isOwn: boolean;
+  canReport?: boolean;
+  reportStatus?: string | null;
 };
 
 export default function ReviewReactionPicker({
+  target = "review",
   mediaId,
   slug,
   reviewId,
   counts: savedCounts,
   myReaction: savedReaction,
-  disabled,
-  canReport,
-  reportStatus,
+  isOwn,
+  canReport = false,
+  reportStatus = null,
 }: Props) {
   // Show the new reaction straight away; React reverts it if saving fails.
   const [{ counts, myReaction }, applyReaction] = useOptimistic(
@@ -56,11 +53,11 @@ export default function ReviewReactionPicker({
       }
       next[chosen] += 1;
       return { counts: next, myReaction: chosen };
-    }
+    },
   );
   const [open, setOpen] = useState(false);
   const [showCounts, setShowCounts] = useState(false);
-  const [shareStatus, setShareStatus] = useState("");
+  const [status, setStatus] = useState("");
   const pressTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
   const longPressTriggered = useRef(false);
@@ -91,7 +88,7 @@ export default function ReviewReactionPicker({
   }
 
   function handlePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (disabled || event.pointerType !== "touch") return;
+    if (event.pointerType !== "touch") return;
 
     longPressTriggered.current = false;
     pressTimer.current = window.setTimeout(() => {
@@ -100,17 +97,23 @@ export default function ReviewReactionPicker({
     }, 500);
   }
 
-  function handleHeartClick(event: ReactMouseEvent<HTMLButtonElement>) {
+  function handleHeartClick() {
+    // A long press opens the menu, so the tap that ends it doesn't count.
     if (longPressTriggered.current) {
-      event.preventDefault();
       longPressTriggered.current = false;
+      return;
     }
+    react(primaryType);
   }
 
-  async function react(formData: FormData) {
-    applyReaction(formData.get("reactionType") as ReactionType);
+  function react(type: ReactionType) {
     setOpen(false);
-    await toggleReviewReaction(formData);
+    setStatus("");
+    startTransition(async () => {
+      applyReaction(type);
+      const { error } = await toggleReaction(target, reviewId, slug, type);
+      if (error) startTransition(() => setStatus(error));
+    });
   }
 
   async function handleShare() {
@@ -127,16 +130,16 @@ export default function ReviewReactionPicker({
         });
       } else {
         await navigator.clipboard.writeText(url);
-        setShareStatus("Link copied");
+        setStatus("Link copied");
       }
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
-      setShareStatus("Could not share link");
+      setStatus("Could not share link");
     }
   }
 
   const selectedOption = myReaction
-    ? options.find((option) => option.type === myReaction) ?? options[0]
+    ? (options.find((option) => option.type === myReaction) ?? options[0])
     : null;
 
   const displayedOption = selectedOption ?? options[0];
@@ -147,25 +150,25 @@ export default function ReviewReactionPicker({
   return (
     <div className="mt-4 flex w-full items-center justify-between gap-3">
       <div className="flex items-center gap-3">
-        {/* Heart button and hover/long-press reaction picker */}
-        <div
-          className="relative inline-flex"
-          onPointerEnter={(event) => {
-            if (event.pointerType === "mouse") keepMenuOpen();
-          }}
-          onPointerLeave={(event) => {
-            if (event.pointerType === "mouse") scheduleMenuClose();
-          }}
-        >
-          <form action={react}>
-            <input type="hidden" name="mediaId" value={mediaId} />
-            <input type="hidden" name="slug" value={slug} />
-            <input type="hidden" name="reviewId" value={reviewId} />
-            <input type="hidden" name="reactionType" value={primaryType} />
-
+        {isOwn ? (
+          <p className="text-xs text-ink-faint">
+            {totalCount > 0
+              ? `Readers reacted to your ${target}`
+              : `Reactions to your ${target} will show here`}
+          </p>
+        ) : (
+          /* Heart button and hover/long-press reaction picker */
+          <div
+            className="relative inline-flex"
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse") keepMenuOpen();
+            }}
+            onPointerLeave={(event) => {
+              if (event.pointerType === "mouse") scheduleMenuClose();
+            }}
+          >
             <button
-              type="submit"
-              disabled={disabled}
+              type="button"
               aria-label={`${displayedOption.label} reaction`}
               aria-expanded={open}
               aria-controls={`reaction-menu-${reviewId}`}
@@ -176,57 +179,54 @@ export default function ReviewReactionPicker({
               onContextMenu={(event) => event.preventDefault()}
               onClick={handleHeartClick}
               aria-pressed={myReaction !== null}
-              className={`rounded-full border px-3 py-1.5 text-sm text-ink-soft hover:border-ink/30 disabled:opacity-50 ${
+              className={`rounded-full border px-3 py-1.5 text-sm text-ink-soft hover:border-ink/30 ${
                 myReaction ? "border-accent bg-accent/15" : "border-ink/10"
               }`}
             >
               {displayedOption.emoji}
             </button>
-          </form>
 
-          {open && !disabled && (
-            <div
-              id={`reaction-menu-${reviewId}`}
-              role="menu"
-              onPointerEnter={keepMenuOpen}
-              onPointerLeave={scheduleMenuClose}
-              className="absolute bottom-full left-0 z-10 pb-2"
-            >
-              <div className="flex gap-1 rounded-lg border border-ink/10 bg-surface p-2 shadow-lg">
-                {options.map(({ type, emoji, label }) => (
-                  <form action={react} key={type}>
-                    <input type="hidden" name="mediaId" value={mediaId} />
-                    <input type="hidden" name="slug" value={slug} />
-                    <input type="hidden" name="reviewId" value={reviewId} />
-                    <input type="hidden" name="reactionType" value={type} />
-
+            {open && (
+              <div
+                id={`reaction-menu-${reviewId}`}
+                role="menu"
+                onPointerEnter={keepMenuOpen}
+                onPointerLeave={scheduleMenuClose}
+                className="absolute bottom-full left-0 z-10 pb-2"
+              >
+                <div className="flex gap-1 rounded-lg border border-ink/10 bg-surface p-2 shadow-lg">
+                  {options.map(({ type, emoji, label }) => (
                     <button
-                      type="submit"
+                      key={type}
+                      type="button"
                       role="menuitem"
                       aria-label={label}
                       title={label}
+                      onClick={() => react(type)}
                       className="rounded px-2 py-2 hover:bg-ink/10"
                     >
                       {emoji}
                     </button>
-                  </form>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
-        <button
-          type="button"
-          onClick={handleShare}
-          className="rounded-full px-3 py-1.5 text-sm text-ink-muted hover:bg-ink/5 hover:text-ink"
-        >
-          Share
-        </button>
+        {target === "review" && (
+          <button
+            type="button"
+            onClick={handleShare}
+            className="rounded-full px-3 py-1.5 text-sm text-ink-muted hover:bg-ink/5 hover:text-ink"
+          >
+            Share
+          </button>
+        )}
 
-        {shareStatus && (
+        {status && (
           <span role="status" className="text-xs text-ink-muted">
-            {shareStatus}
+            {status}
           </span>
         )}
       </div>

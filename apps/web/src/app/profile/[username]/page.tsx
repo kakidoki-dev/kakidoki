@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import Avatar from "../../../components/avatar";
+import FollowButton from "../../../components/follow-button";
 import ListCard, { type ListCardData } from "../../../components/list-card";
 import RatingChart from "../../../components/rating-chart";
 import { SpoilerReviewText } from "../../../components/review-spoiler-controls";
@@ -13,6 +14,7 @@ import {
   tasteSummary,
   type ProfileReading,
 } from "../../../lib/profile-stats";
+import { noReactions, reactionOptions } from "../../../lib/reactions";
 import { getCurrentUser } from "../../../lib/supabase/current-user";
 import { createClient } from "../../../lib/supabase/server";
 
@@ -72,8 +74,14 @@ export default async function PublicProfilePage({
   const isOwnProfile = user?.id === profile.id;
 
   // The database returns null for reading the owner hasn't shared.
-  const [readingResult, favoritesResult, listsResult, reviewsResult] =
-    await Promise.all([
+  const [
+    readingResult,
+    favoritesResult,
+    listsResult,
+    reviewsResult,
+    reactionsResult,
+    followResult,
+  ] = await Promise.all([
       supabase.rpc("profile_reading", { p_user_id: profile.id }),
       supabase
         .from("profile_favorites")
@@ -91,9 +99,19 @@ export default async function PublicProfilePage({
             .eq("user_id", profile.id)
             .order("created_at", { ascending: false })
         : { data: null, error: null },
+      user
+        ? supabase.rpc("profile_reactions", { p_user_id: profile.id })
+        : { data: null, error: null },
+      supabase.rpc("follow_summary", { p_user_id: profile.id }),
     ]);
 
-  for (const { error } of [readingResult, favoritesResult, listsResult]) {
+  for (const { error } of [
+    readingResult,
+    favoritesResult,
+    listsResult,
+    reactionsResult,
+    followResult,
+  ]) {
     if (error) console.error("Profile section failed:", error.message);
   }
 
@@ -103,6 +121,19 @@ export default async function PublicProfilePage({
     .filter((media) => media !== null);
   const lists = (listsResult.data ?? []) as ListCardData[];
   const reviews = reviewsResult.data ?? [];
+  const received = { ...noReactions };
+  for (const row of (reactionsResult.data ?? []) as {
+    reaction_type: keyof typeof received;
+    total: number;
+  }[]) {
+    received[row.reaction_type] = Number(row.total);
+  }
+  const follows = followResult.data as {
+    followers: number;
+    following: number;
+    followed_by_me: boolean;
+  } | null;
+  const receivedTotal = Object.values(received).reduce((a, b) => a + b, 0);
 
   const mediaIds = [...new Set(reviews.map((review) => review.media_id))];
   const { data: reviewMedia } =
@@ -207,6 +238,28 @@ export default async function PublicProfilePage({
               @{profile.username} · Member since{" "}
               {formatDate(profile.created_at, { month: "long", year: "numeric" })}
             </p>
+            {follows && (
+              <p className="mt-2 flex gap-5 text-sm text-ink-soft">
+                <Link
+                  href={`/profile/${profile.username}/follows`}
+                  className="hover:text-accent-ink"
+                >
+                  <span className="font-bold">
+                    {follows.followers.toLocaleString("en-US")}
+                  </span>{" "}
+                  {follows.followers === 1 ? "follower" : "followers"}
+                </Link>
+                <Link
+                  href={`/profile/${profile.username}/follows?show=following`}
+                  className="hover:text-accent-ink"
+                >
+                  <span className="font-bold">
+                    {follows.following.toLocaleString("en-US")}
+                  </span>{" "}
+                  following
+                </Link>
+              </p>
+            )}
           </div>
           {isOwnProfile && (
             <Link
@@ -215,6 +268,14 @@ export default async function PublicProfilePage({
             >
               Edit profile
             </Link>
+          )}
+          {!isOwnProfile && follows && (
+            <FollowButton
+              profileId={profile.id}
+              username={profile.username}
+              isFollowing={follows.followed_by_me}
+              isSignedIn={Boolean(user)}
+            />
           )}
         </header>
 
@@ -432,6 +493,34 @@ export default async function PublicProfilePage({
                 <RatingChart
                   bars={ratingBars(reviews.map(({ rating }) => Number(rating)))}
                 />
+              </Section>
+            )}
+
+            {user && !reactionsResult.error && (
+              <Section title="Reactions received">
+                <p>
+                  <span className="text-2xl font-bold">
+                    {receivedTotal.toLocaleString("en-US")}
+                  </span>{" "}
+                  <span className="text-ink-muted">
+                    on reviews and chapter comments
+                  </span>
+                </p>
+                <ul className="mt-4 grid grid-cols-4 gap-2">
+                  {reactionOptions.map(({ type, emoji, label }) => (
+                    <li
+                      key={type}
+                      className="rounded-lg border border-ink/10 bg-surface py-3 text-center"
+                    >
+                      <span role="img" aria-label={label} className="text-xl">
+                        {emoji}
+                      </span>
+                      <span className="mt-1 block font-semibold">
+                        {received[type].toLocaleString("en-US")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </Section>
             )}
 

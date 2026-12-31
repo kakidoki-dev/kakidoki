@@ -123,11 +123,6 @@ export default function HomePage() {
         </a>
         .
       </p>
-
-      {/* Footer */}
-      <footer className="border-t border-ink/10 px-6 py-8 text-center text-sm text-ink-faint">
-        © {new Date().getFullYear()} KakiDoki. All rights reserved.
-      </footer>
     </main>
   );
 }

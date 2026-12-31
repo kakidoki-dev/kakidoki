@@ -5,7 +5,11 @@ import {
 } from "../app/media/[slug]/community-actions";
 import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
+import { loadPostExtras } from "../lib/social";
+import { noReactions, summarizeReactions } from "../lib/reactions";
 import FormSubmitButton from "./form-submit-button";
+import PostReplies from "./post-replies";
+import ReviewReactionPicker from "./review-reaction-picker";
 
 type Props = { mediaId: string; slug: string };
 
@@ -96,13 +100,33 @@ async function ReaderDiscussion({
 
   const visible = comments ?? [];
   const authorIds = [...new Set(visible.map((comment) => comment.user_id))];
-  const { data: authors } =
-    authorIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("id, username, display_name")
-          .in("id", authorIds)
-      : { data: [] };
+  const commentIds = visible.map((comment) => comment.id as string);
+  const [
+    { data: authors },
+    { data: reactions, error: reactionsError },
+    extras,
+  ] =
+    visible.length > 0
+      ? await Promise.all([
+          supabase
+            .from("profiles")
+            .select("id, username, display_name")
+            .in("id", authorIds),
+          supabase
+            .from("chapter_comment_reactions")
+            .select("comment_id, user_id, reaction_type")
+            .in("comment_id", commentIds),
+          loadPostExtras(supabase, "comment", commentIds, userId),
+        ])
+      : [{ data: [] }, { data: [], error: null }, null];
+  const reactionsByComment = summarizeReactions(
+    (reactions ?? []).map((row) => ({
+      targetId: row.comment_id,
+      userId: row.user_id,
+      type: row.reaction_type,
+    })),
+    userId
+  );
   const authorById = new Map((authors ?? []).map((row) => [row.id, row]));
 
   const progress =
@@ -175,9 +199,14 @@ async function ReaderDiscussion({
                 .filter((comment) => Number(comment.chapter) === chapter)
                 .map((comment) => {
                   const author = authorById.get(comment.user_id);
+                  const summary = reactionsByComment.get(comment.id);
 
                   return (
-                    <li key={comment.id} className="rounded-lg bg-raised p-4">
+                    <li
+                      key={comment.id}
+                      id={`comment-${comment.id}`}
+                      className="scroll-mt-24 rounded-lg bg-raised p-4"
+                    >
                       <div className="flex items-center justify-between gap-3 text-xs text-ink-faint">
                         {author ? (
                           <Link
@@ -194,6 +223,29 @@ async function ReaderDiscussion({
                       <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-ink-soft">
                         {comment.body}
                       </p>
+                      {!reactionsError && (
+                        <ReviewReactionPicker
+                          target="comment"
+                          mediaId={mediaId}
+                          slug={slug}
+                          reviewId={comment.id}
+                          counts={summary?.counts ?? noReactions}
+                          myReaction={summary?.mine ?? null}
+                          isOwn={comment.user_id === userId}
+                        />
+                      )}
+                      {extras && (
+                        <PostReplies
+                          target="comment"
+                          postId={comment.id}
+                          slug={slug}
+                          replies={extras.replies.get(comment.id) ?? []}
+                          readerId={userId}
+                          isModerator={Boolean(moderator)}
+                          isOwn={comment.user_id === userId}
+                          isMuted={extras.muted.has(comment.id)}
+                        />
+                      )}
                       {(comment.user_id === userId || moderator) && (
                         <form action={deleteChapterComment} className="mt-2">
                           <input type="hidden" name="mediaId" value={mediaId} />

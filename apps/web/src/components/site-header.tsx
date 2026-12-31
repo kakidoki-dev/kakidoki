@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import { Suspense } from "react";
 import { getCurrentUser } from "../lib/supabase/current-user";
@@ -27,7 +26,10 @@ export default function SiteHeader() {
           <Link href="/explore" className="hover:text-accent-ink">
             Explore
           </Link>
-          <Link href="/lists" className="hidden hover:text-accent-ink sm:inline">
+          <Link
+            href="/lists"
+            className="hidden hover:text-accent-ink sm:inline"
+          >
             Lists
           </Link>
 
@@ -70,18 +72,21 @@ async function AccountMenu() {
   }
 
   const supabase = await createClient();
-  const [{ data: profile }, { data: moderator }] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("username, display_name, avatar_url")
-      .eq("id", user.id)
-      .maybeSingle(),
-    supabase
-      .from("review_moderators")
-      .select("user_id")
-      .eq("user_id", user.id)
-      .maybeSingle(),
-  ]);
+  const [{ data: profile }, { data: moderator }, unreadResult] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("username, display_name, avatar_url")
+        .eq("id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("review_moderators")
+        .select("user_id")
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      supabase.rpc("unread_notification_count"),
+    ]);
+  const unread = Number(unreadResult.data ?? 0);
 
   const accountName =
     profile?.display_name?.trim() ||
@@ -92,76 +97,98 @@ async function AccountMenu() {
   const initial = accountName.charAt(0).toUpperCase() || "K";
 
   return (
-    <details className="relative">
-      <summary
-        aria-label="Open account menu"
-        className="flex h-10 w-10 cursor-pointer list-none items-center justify-center overflow-hidden rounded-full border border-ink/20 bg-raised [&::-webkit-details-marker]:hidden"
-      >
-        {profile?.avatar_url ? (
-          <img
-            src={profile.avatar_url}
-            alt=""
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <span className="font-semibold text-accent-ink">
-            {initial}
-          </span>
-        )}
-      </summary>
-
-      <div className="absolute right-0 mt-3 w-56 overflow-hidden rounded-xl border border-ink/10 bg-surface py-2 shadow-xl">
-        <div className="flex items-center justify-between gap-2 px-4 py-2">
-          <p className="truncate text-xs text-ink-faint">
-            {accountName}
-          </p>
-
-          {moderator && (
-            <span className="shrink-0 rounded-full bg-accent/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-accent-ink">
-              Moderator
+    <>
+      {!unreadResult.error && (
+        <Link
+          href="/notifications"
+          aria-label={
+            unread > 0 ? `Notifications, ${unread} new` : "Notifications"
+          }
+          className="relative flex h-9 w-9 items-center justify-center rounded-full hover:bg-ink/10"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-5 w-5"
+          >
+            <path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0" />
+          </svg>
+          {unread > 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute -right-1 -top-1 min-w-5 rounded-full bg-accent px-1 text-center text-xs font-bold leading-5 text-black"
+            >
+              {unread > 99 ? "99+" : unread}
             </span>
           )}
-        </div>
+        </Link>
+      )}
+      <details className="relative">
+        <summary
+          aria-label="Open account menu"
+          className="flex h-10 w-10 cursor-pointer list-none items-center justify-center overflow-hidden rounded-full border border-ink/20 bg-raised [&::-webkit-details-marker]:hidden"
+        >
+          {profile?.avatar_url ? (
+            <img
+              src={profile.avatar_url}
+              alt=""
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <span className="font-semibold text-accent-ink">{initial}</span>
+          )}
+        </summary>
 
-        <Link
-          href="/profile"
-          className="block px-4 py-2.5 hover:bg-ink/5"
-        >
-          View profile
-        </Link>
-        <Link
-          href="/dashboard"
-          className="block px-4 py-2.5 hover:bg-ink/5"
-        >
-          View dashboard
-        </Link>
-        <Link
-          href="/account/settings"
-          className="block px-4 py-2.5 hover:bg-ink/5"
-        >
-          Account settings
-        </Link>
+        <div className="absolute right-0 mt-3 w-56 overflow-hidden rounded-xl border border-ink/10 bg-surface py-2 shadow-xl">
+          <div className="flex items-center justify-between gap-2 px-4 py-2">
+            <p className="truncate text-xs text-ink-faint">{accountName}</p>
 
-        {moderator && (
+            {moderator && (
+              <span className="shrink-0 rounded-full bg-accent/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-accent-ink">
+                Moderator
+              </span>
+            )}
+          </div>
+
+          <Link href="/profile" className="block px-4 py-2.5 hover:bg-ink/5">
+            View profile
+          </Link>
+          <Link href="/dashboard" className="block px-4 py-2.5 hover:bg-ink/5">
+            View dashboard
+          </Link>
           <Link
-            href="/moderation/reports"
+            href="/account/settings"
             className="block px-4 py-2.5 hover:bg-ink/5"
           >
-            Moderation reports
+            Account settings
           </Link>
-        )}
 
-        <div className="mt-2 border-t border-ink/10 pt-2">
-          <form action={logout}>
-            <FormSubmitButton
-                pendingText="Logging out..."
-              className="w-full px-4 py-2.5 text-left text-danger hover:bg-ink/5"
+          {moderator && (
+            <Link
+              href="/moderation/reports"
+              className="block px-4 py-2.5 hover:bg-ink/5"
             >
-              Log out
-            </FormSubmitButton>
-          </form>
+              Moderation reports
+            </Link>
+          )}
+
+          <div className="mt-2 border-t border-ink/10 pt-2">
+            <form action={logout}>
+              <FormSubmitButton
+                pendingText="Logging out..."
+                className="w-full px-4 py-2.5 text-left text-danger hover:bg-ink/5"
+              >
+                Log out
+              </FormSubmitButton>
+            </form>
+          </div>
         </div>
-      </div>
-    </details>
+      </details>
+    </>
   );
 }

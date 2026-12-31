@@ -8,10 +8,10 @@ import {
   flagReviewForModeration,
   submitReview,
 } from "../app/media/[slug]/actions";
-import ReviewReactionPicker, {
-  type ReactionCounts,
-  type ReactionType,
-} from "./review-reaction-picker";
+import { loadPostExtras } from "../lib/social";
+import { noReactions, summarizeReactions } from "../lib/reactions";
+import PostReplies from "./post-replies";
+import ReviewReactionPicker from "./review-reaction-picker";
 import {
   ReviewSpoilerProvider,
   SpoilerReviewText,
@@ -118,6 +118,8 @@ export default async function ReviewSection({
 
   const reviewIds = (reviews ?? []).map((review) => review.id);
 
+  const extras = await loadPostExtras(supabase, "review", reviewIds, user.id);
+
   const { data: reactions } =
     reviewIds.length > 0
       ? await supabase
@@ -139,26 +141,14 @@ export default async function ReviewSection({
     (myReports ?? []).map((report) => [report.review_id, report.status])
   );
 
-  const reactionsByReview = new Map<
-    string,
-    { counts: ReactionCounts; mine: ReactionType | null }
-  >();
-
-  for (const reaction of reactions ?? []) {
-    const summary = reactionsByReview.get(reaction.review_id) ?? {
-      counts: { heart: 0, sad: 0, funny: 0, angry: 0 },
-      mine: null,
-    };
-
-    const type = reaction.reaction_type as ReactionType;
-    summary.counts[type] += 1;
-
-    if (reaction.user_id === user.id) {
-      summary.mine = type;
-    }
-
-    reactionsByReview.set(reaction.review_id, summary);
-  }
+  const reactionsByReview = summarizeReactions(
+    (reactions ?? []).map((row) => ({
+      targetId: row.review_id,
+      userId: row.user_id,
+      type: row.reaction_type,
+    })),
+    user.id
+  );
 
   // Retrieve the public profile information of each reviewer.
   const reviewerIds = [
@@ -339,7 +329,7 @@ export default async function ReviewSection({
               <article
                 key={review.id}
                 id={`review-${review.id}`}
-                className="rounded-xl border border-ink/10 bg-surface p-5"
+                className="scroll-mt-24 rounded-xl border border-ink/10 bg-surface p-5"
               >
                 {/* Reviewer Identity */}
 <div className="flex items-center justify-between gap-3">
@@ -430,21 +420,27 @@ export default async function ReviewSection({
                   mediaId={mediaId}
                   slug={slug}
                   reviewId={review.id}
-                  counts={
-                    summary?.counts ?? {
-                      heart: 0,
-                      sad: 0,
-                      funny: 0,
-                      angry: 0,
-                    }
-                  }
+                  counts={summary?.counts ?? noReactions}
                   myReaction={summary?.mine ?? null}
-                  disabled={review.user_id === user.id}
+                  isOwn={review.user_id === user.id}
                   canReport={
                     review.user_id !== user.id && !review.contains_spoilers
                   }
                   reportStatus={reportStatusByReview.get(review.id) ?? null}
                 />
+
+                {extras && (
+                  <PostReplies
+                    target="review"
+                    postId={review.id}
+                    slug={slug}
+                    replies={extras.replies.get(review.id) ?? []}
+                    readerId={user.id}
+                    isModerator={Boolean(moderator)}
+                    isOwn={review.user_id === user.id}
+                    isMuted={extras.muted.has(review.id)}
+                  />
+                )}
               </article>
             );
           })
