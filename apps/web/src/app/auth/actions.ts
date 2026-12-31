@@ -3,6 +3,10 @@
 
 import { redirect } from "next/navigation";
 import { safeRedirectPath } from "@/lib/safe-redirect";
+import {
+  blockedLanguageMessage,
+  hasBlockedLanguage,
+} from "@/lib/blocked-language";
 import { isUuid } from "@/lib/uuid";
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
@@ -33,6 +37,10 @@ export async function register(formData: FormData) {
 
   const supabase = await createClient();
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+
+  if (await hasBlockedLanguage(supabase, displayName)) {
+    redirect(`/register?error=${encodeURIComponent(blockedLanguageMessage)}`);
+  }
 
   const { data, error } = await supabase.auth.signUp({
     email,
@@ -208,6 +216,12 @@ export async function updateProfile(formData: FormData) {
 
   if (!user) {
     redirect("/login");
+  }
+
+  if (await hasBlockedLanguage(supabase, username, displayName, bio)) {
+    redirect(
+      `/profile/edit?error=${encodeURIComponent(blockedLanguageMessage)}`
+    );
   }
 
   // Get the existing profile picture.

@@ -3,7 +3,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import {
+  blockedLanguageMessage,
+  hasBlockedLanguage,
+} from "../../../lib/blocked-language";
+import { isReactionType } from "../../../lib/reactions";
 import { createClient } from "../../../lib/supabase/server";
+import { isUuid } from "../../../lib/uuid";
 
 export async function submitReview(formData: FormData) {
   const mediaId = String(formData.get("mediaId") ?? "");
@@ -36,6 +42,12 @@ export async function submitReview(formData: FormData) {
 
   if (!user) {
     redirect("/login");
+  }
+
+  if (await hasBlockedLanguage(supabase, reviewText)) {
+    redirect(
+      `/media/${slug}?error=${encodeURIComponent(blockedLanguageMessage)}`
+    );
   }
 
   // Check whether this user already reviewed this media.
@@ -138,20 +150,21 @@ export async function deleteReview(formData: FormData) {
   );
 }
 
-export async function toggleReviewReaction(formData: FormData) {
-  const mediaId = String(formData.get("mediaId") ?? "");
-  const slug = String(formData.get("slug") ?? "");
-  const reviewId = String(formData.get("reviewId") ?? "");
-  const reactionType = String(formData.get("reactionType") ?? "");
-  const reactionTypes = ["heart", "sad", "funny", "angry"];
-
+// Stays on the page: the picker already shows the change, and a redirect would
+// scroll the reader away from what they clicked.
+export async function toggleReaction(
+  target: "review" | "comment",
+  targetId: string,
+  slug: string,
+  reactionType: string
+): Promise<{ error?: string }> {
   if (
-    !mediaId ||
-    !reviewId ||
+    !["review", "comment"].includes(target) ||
+    !isUuid(targetId) ||
     !/^[a-zA-Z0-9-]+$/.test(slug) ||
-    !reactionTypes.includes(reactionType)
+    !isReactionType(reactionType)
   ) {
-    redirect("/explore");
+    return { error: "That reaction didn’t work. Refresh the page and try again." };
   }
 
   const supabase = await createClient();
@@ -163,64 +176,45 @@ export async function toggleReviewReaction(formData: FormData) {
     redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
   }
 
-  const { data: media } = await supabase
-    .from("media")
-    .select("id")
-    .eq("id", mediaId)
-    .eq("slug", slug)
-    .maybeSingle();
+  const [table, column] =
+    target === "review"
+      ? ["review_reactions", "review_id"]
+      : ["chapter_comment_reactions", "comment_id"];
 
-  const { data: review } = await supabase
-    .from("reviews")
-    .select("id, user_id")
-    .eq("id", reviewId)
-    .eq("media_id", mediaId)
-    .maybeSingle();
-
-  if (!media || !review || review.user_id === user.id) {
-    redirect(`/media/${slug}?error=Unable%20to%20react%20to%20this%20review`);
-  }
-
-  const { data: existingReaction, error: lookupError } = await supabase
-    .from("review_reactions")
-    .select("id, reaction_type")
-    .eq("review_id", reviewId)
+  const { data: existing, error: lookupError } = await supabase
+    .from(table)
+    .select("reaction_type")
+    .eq(column, targetId)
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (lookupError) {
-    redirect(`/media/${slug}?error=Unable%20to%20load%20your%20reaction`);
-  }
-
-  let error;
-
-  if (existingReaction?.reaction_type === reactionType) {
-    const result = await supabase
-      .from("review_reactions")
-      .delete()
-      .eq("id", existingReaction.id)
-      .eq("user_id", user.id);
-
-    error = result.error;
-  } else {
-    const result = await supabase.from("review_reactions").upsert(
-      {
-        review_id: reviewId,
-        user_id: user.id,
-        reaction_type: reactionType,
-      },
-      { onConflict: "review_id,user_id" }
-    );
-
-    error = result.error;
-  }
+  // The database refuses reactions to your own posts or to hidden ones.
+  const { error } = lookupError
+    ? { error: lookupError }
+    : existing?.reaction_type === reactionType
+      ? await supabase
+          .from(table)
+          .delete()
+          .eq(column, targetId)
+          .eq("user_id", user.id)
+      : await supabase
+          .from(table)
+          .upsert(
+            {
+              [column]: targetId,
+              user_id: user.id,
+              reaction_type: reactionType,
+            },
+            { onConflict: `${column},user_id` }
+          );
 
   if (error) {
-    redirect(`/media/${slug}?error=${encodeURIComponent(error.message)}`);
+    console.error("Saving a reaction failed:", error.message);
+    return { error: "Your reaction wasn’t saved. Please try again." };
   }
 
   revalidatePath(`/media/${slug}`);
-  redirect(`/media/${slug}#review-${reviewId}`);
+  return {};
 }
 
 export async function reportUnmarkedSpoiler(formData: FormData) {

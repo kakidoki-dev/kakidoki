@@ -1,6 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import {
+  blockedLanguageMessage,
+  hasBlockedLanguage,
+} from "../../lib/blocked-language";
 import { createClient } from "../../lib/supabase/server";
 import { isUuid } from "../../lib/uuid";
 
@@ -32,6 +36,10 @@ export async function saveList(formData: FormData) {
     fail("The description can be up to 500 characters.");
   }
   if (mediaIds.length > 200) fail("A list can hold up to 200 stories.");
+
+  if (await hasBlockedLanguage(supabase, title, description)) {
+    fail(blockedLanguageMessage);
+  }
 
   // The database only lets readers save lists of their own.
   const { data, error } = await supabase.rpc("save_reader_list", {

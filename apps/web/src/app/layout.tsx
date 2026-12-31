@@ -1,4 +1,5 @@
 
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Manrope, DM_Sans } from "next/font/google";
 import "react-phone-number-input/style.css";
@@ -49,6 +50,12 @@ export default function RootLayout({
           <NavigationProgress />
         </Suspense>
         {children}
+        <footer className="border-t border-ink/10 bg-canvas px-6 py-8 text-center text-sm text-ink-faint">
+          © {new Date().getFullYear()} KakiDoki. All rights reserved. ·{" "}
+          <Link href="/terms" className="hover:text-ink hover:underline">
+            Terms and Conditions
+          </Link>
+        </footer>
       </body>
     </html>
   );

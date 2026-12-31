@@ -62,6 +62,14 @@ export default async function RegisterPage({
           >
             Create account
           </FormSubmitButton>
+
+          <p className="text-center text-xs text-ink-muted">
+            By creating an account, you agree to the{" "}
+            <Link href="/terms" className="text-accent-ink hover:underline">
+              Terms and Conditions
+            </Link>
+            .
+          </p>
         </form>
 
         <p className="text-center text-sm text-ink-muted">
