@@ -100,24 +100,22 @@
 }
 
 :root[data-theme="pink"] {
-  color-scheme: light;
-  --canvas: #FFF0F6;
-  --surface: #FFFFFF;
-  --raised: #FFE0EC;
+  color-scheme: dark;
+  --canvas: #260F1A;
+  --surface: #381828;
+  --raised: #4B2237;
 
-  --ink: #2B1420;
-  --ink-soft: #4F3040;
-  --ink-muted: #69465A;
-  --ink-faint: #775366;
-  --brand: #2B1420;
+  --ink: #FFF5F9;
+  --ink-soft: #F8DAE6;
+  --ink-muted: #DDAFC2;
+  --ink-faint: #CB9AAF;
 
-  --accent: #F472B6;
-  --accent-hover: #EC5BA6;
-  --accent-ink: #AD1A62;
+  --accent: #FF6FAE;
+  --accent-hover: #FF8CC0;
+  --accent-ink: #FF94C4;
 
-  --danger: #B42318;
-  --success: #1B6E36;
-  --star-empty: #E3BCCD;
+  --danger: #FF8A8C;
+  --star-empty: #80536A;
 }
 
 * {
