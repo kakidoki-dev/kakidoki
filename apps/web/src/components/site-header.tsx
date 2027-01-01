@@ -61,7 +61,7 @@ export default function SiteHeader() {
                 <circle cx="18" cy="10" r=".75" fill="currentColor" stroke="none" />
               </svg>
             </summary>
-            <div className="absolute right-0 mt-3 w-44 rounded-xl border border-ink/10 bg-surface p-3 shadow-xl">
+            <div className="absolute right-0 mt-3 w-max rounded-xl border border-ink/10 bg-surface p-3 shadow-xl">
               <p className="mb-2 text-sm font-medium text-ink-soft">Theme</p>
               <ThemePicker />
             </div>

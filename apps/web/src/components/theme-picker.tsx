@@ -8,6 +8,7 @@ const themes = [
   { id: "light", label: "Light", accent: "#8A5509" },
   { id: "blue", label: "Blue", accent: "#6EA8FF" },
   { id: "purple", label: "Purple", accent: "#B79AFF" },
+  { id: "pink", label: "Pink", accent: "#EC4899" },
 ] as const;
 
 type Theme = (typeof themes)[number]["id"];
@@ -42,7 +43,7 @@ export default function ThemePicker() {
   }
 
   return (
-    <div role="group" aria-label="Color theme" className="flex items-center gap-2">
+    <div role="group" aria-label="Color theme" className="flex flex-wrap items-center gap-2">
       {themes.map(({ id, label, accent }) => (
         <button
           key={id}
@@ -51,7 +52,7 @@ export default function ThemePicker() {
           aria-pressed={selected === id}
           title={`${label} theme`}
           onClick={() => chooseTheme(id)}
-          className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
             selected === id
               ? "border-ink"
               : "border-ink/15 hover:border-ink/50"
@@ -79,6 +80,9 @@ export default function ThemePicker() {
             )}
             {id === "blue" && (
               <path d="M12 3s6 6.4 6 11a6 6 0 1 1-12 0c0-4.6 6-11 6-11Z" />
+            )}
+            {id === "pink" && (
+              <path d="M12 20.5S3 15.3 3 8.9A4.9 4.9 0 0 1 12 6.2a4.9 4.9 0 0 1 9 2.7c0 6.4-9 11.6-9 11.6Z" />
             )}
             {id === "purple" && (
               <>

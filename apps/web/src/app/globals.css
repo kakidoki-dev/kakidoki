@@ -99,6 +99,27 @@
   --star-empty: #645575;
 }
 
+:root[data-theme="pink"] {
+  color-scheme: light;
+  --canvas: #FFF0F6;
+  --surface: #FFFFFF;
+  --raised: #FFE0EC;
+
+  --ink: #2B1420;
+  --ink-soft: #4F3040;
+  --ink-muted: #69465A;
+  --ink-faint: #775366;
+  --brand: #2B1420;
+
+  --accent: #F472B6;
+  --accent-hover: #EC5BA6;
+  --accent-ink: #AD1A62;
+
+  --danger: #B42318;
+  --success: #1B6E36;
+  --star-empty: #E3BCCD;
+}
+
 * {
   box-sizing: border-box;
 }
