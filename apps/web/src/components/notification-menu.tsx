@@ -77,10 +77,10 @@ export default function NotificationMenu({
 
       <section
         aria-label="Recent notifications"
-        className="absolute right-0 mt-3 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-ink/10 bg-surface shadow-xl"
+        className="absolute right-0 mt-3 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-ink/10 bg-surface shadow-xl sm:w-96"
       >
-        <div className="flex items-center justify-between border-b border-ink/10 px-4 py-3">
-          <h2 className="font-semibold">Notifications</h2>
+        <div className="flex items-center justify-between border-b border-ink/10 px-3 py-2 sm:px-4 sm:py-3">
+          <h2 className="text-sm font-semibold sm:text-base">Notifications</h2>
           <Link
             href="/notifications"
             className="text-sm text-accent-ink hover:underline"
@@ -90,14 +90,14 @@ export default function NotificationMenu({
         </div>
 
         {markError && (
-          <p role="status" className="px-4 pt-3 text-sm text-danger">
+          <p role="status" className="px-3 pt-2 text-xs text-danger sm:px-4 sm:pt-3 sm:text-sm">
             Could not mark notifications as read.
           </p>
         )}
 
-        <div className="max-h-[min(70vh,32rem)] overflow-y-auto">
+        <div className="max-h-[55vh] overflow-y-auto sm:max-h-[min(70vh,32rem)]">
           {loadError ? (
-            <p className="p-4 text-sm text-ink-muted">
+            <p className="p-3 text-xs text-ink-muted sm:p-4 sm:text-sm">
               Notifications can’t be loaded right now. Please try again later.
             </p>
           ) : items.length > 0 ? (
@@ -116,7 +116,7 @@ export default function NotificationMenu({
                   <li key={key}>
                     <Link
                       href={href}
-                      className={`flex items-start gap-3 border-l-2 px-4 py-3 hover:bg-ink/5 ${
+                      className={`flex items-start gap-2 border-l-2 px-3 py-2 hover:bg-ink/5 sm:gap-3 sm:px-4 sm:py-3 ${
                         isUnread
                           ? "border-l-accent bg-accent/5"
                           : "border-l-transparent"
@@ -125,15 +125,15 @@ export default function NotificationMenu({
                       <Avatar
                         name={name}
                         url={item.avatar_url}
-                        className="h-9 w-9"
+                        className="h-8 w-8 sm:h-9 sm:w-9"
                       />
-                      <span className="min-w-0 flex-1 text-sm leading-5">
+                      <span className="min-w-0 flex-1 text-xs leading-4 sm:text-sm sm:leading-5">
                         {isUnread && <span className="sr-only">New: </span>}
                         <span className="font-semibold">{name}</span>
                         {others > 0 &&
                           ` and ${others} ${others === 1 ? "other" : "others"}`}{" "}
                         {text}
-                        <span className="mt-1 block text-xs text-ink-faint">
+                        <span className="mt-1 block text-[10px] text-ink-faint sm:text-xs">
                           {new Date(item.created_at).toLocaleDateString()}
                         </span>
                       </span>
@@ -143,7 +143,9 @@ export default function NotificationMenu({
               })}
             </ul>
           ) : (
-            <p className="p-4 text-sm text-ink-muted">Nothing new yet.</p>
+            <p className="p-3 text-xs text-ink-muted sm:p-4 sm:text-sm">
+              Nothing new yet.
+            </p>
           )}
         </div>
       </section>
