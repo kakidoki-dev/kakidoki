@@ -31,6 +31,27 @@ export default async function RegisterPage({
 
         <form action={register} className="space-y-4">
           <input type="hidden" name="next" value={next} />
+          <div>
+            <label htmlFor="username" className="mb-2 block text-sm text-ink-soft">
+              Username
+            </label>
+            <input
+              id="username"
+              name="username"
+              type="text"
+              autoComplete="username"
+              required
+              minLength={3}
+              maxLength={24}
+              pattern="[A-Za-z0-9_]+"
+              title="3-24 characters: letters, numbers, and underscores only"
+              className="w-full rounded-lg border border-ink/10 bg-raised p-3 outline-none focus:border-accent"
+            />
+            <p className="mt-2 text-xs text-ink-faint">
+              3–24 characters. Letters, numbers, and underscores only.
+            </p>
+          </div>
+
           <input
             name="displayName"
             type="text"

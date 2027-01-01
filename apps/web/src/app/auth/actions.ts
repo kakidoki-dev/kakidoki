@@ -25,10 +25,19 @@ function verifyEmailUrl(formData: FormData, extra: Record<string, string> = {}) 
 export async function register(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const username = String(formData.get("username") ?? "")
+    .trim()
+    .toLowerCase();
   const displayName = String(formData.get("displayName") ?? "").trim();
 
-  if (!email || !password || !displayName) {
+  if (!email || !password || !username || !displayName) {
     redirect("/register?error=Please%20complete%20all%20fields");
+  }
+
+  if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) {
+    redirect(
+      "/register?error=Username%20must%20be%203-24%20characters%20and%20contain%20only%20letters%2C%20numbers%2C%20and%20underscores"
+    );
   }
 
   if (password.length < 8) {
@@ -38,8 +47,23 @@ export async function register(formData: FormData) {
   const supabase = await createClient();
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
 
-  if (await hasBlockedLanguage(supabase, displayName)) {
+  if (await hasBlockedLanguage(supabase, username, displayName)) {
     redirect(`/register?error=${encodeURIComponent(blockedLanguageMessage)}`);
+  }
+
+  const { data: existingUsername, error: usernameLookupError } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("username", username)
+    .maybeSingle();
+
+  if (usernameLookupError) {
+    console.error("Username availability check failed:", usernameLookupError.message);
+    redirect("/register?error=Unable%20to%20check%20username.%20Please%20try%20again");
+  }
+
+  if (existingUsername) {
+    redirect("/register?error=That%20username%20is%20already%20taken");
   }
 
   const { data, error } = await supabase.auth.signUp({
@@ -47,6 +71,7 @@ export async function register(formData: FormData) {
     password,
     options: {
       data: {
+        username,
         display_name: displayName,
       },
       emailRedirectTo: siteUrl
