@@ -8,6 +8,7 @@ import FormSubmitButton from "./form-submit-button";
 import HeaderSearch from "./header-search";
 import NotificationMenu from "./notification-menu";
 import SiteSidebar from "./site-sidebar";
+import ThemePicker from "./theme-picker";
 import type { NotificationItem } from "../lib/notifications";
 
 export default function SiteHeader() {
@@ -15,16 +16,18 @@ export default function SiteHeader() {
     <header className="relative z-50 border-b border-ink/10 bg-canvas/95 backdrop-blur md:sticky md:top-0">
       <div className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-3 px-4 py-3 sm:px-6 md:gap-x-8 md:py-4">
         <div className="flex items-center gap-3">
-          <Suspense
-            fallback={
-              <span
-                aria-hidden="true"
-                className="h-10 w-10 animate-pulse rounded-lg bg-ink/5"
-              />
-            }
-          >
-            <SidebarMenu />
-          </Suspense>
+          <div className="hidden md:block">
+            <Suspense
+              fallback={
+                <span
+                  aria-hidden="true"
+                  className="h-10 w-10 animate-pulse rounded-lg bg-ink/5"
+                />
+              }
+            >
+              <SidebarMenu />
+            </Suspense>
+          </div>
 
           <Link href="/" className="text-2xl font-bold text-brand">
             KakiDoki
@@ -138,7 +141,7 @@ async function AccountMenu() {
           )}
         </summary>
 
-        <div className="absolute right-0 mt-3 w-56 overflow-hidden rounded-xl border border-ink/10 bg-surface py-2 shadow-xl">
+        <div className="absolute right-0 mt-3 w-64 overflow-hidden rounded-xl border border-ink/10 bg-surface py-2 shadow-xl">
           <div className="flex items-center justify-between gap-2 px-4 py-2">
             <p className="truncate text-xs text-ink-faint">{accountName}</p>
             {moderator && (
@@ -159,6 +162,10 @@ async function AccountMenu() {
           >
             Account settings
           </Link>
+          <div className="border-t border-ink/10 px-4 py-3 md:hidden">
+            <p className="mb-2 text-sm font-medium text-ink-soft">Theme</p>
+            <ThemePicker />
+          </div>
           {moderator && (
             <Link
               href="/moderation/reports"
