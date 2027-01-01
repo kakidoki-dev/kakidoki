@@ -5,6 +5,7 @@ import {
 } from "@/app/auth/actions";
 import FormSubmitButton from "../../components/form-submit-button";
 import ResendCodeTimer from "../../components/resend-code-timer";
+import VerificationCodeInput from "../../components/verification-code-input";
 
 export default async function VerifyEmailPage({
   searchParams,
@@ -47,18 +48,7 @@ export default async function VerifyEmailPage({
         <form action={verifySignupCode} className="space-y-4">
           <input type="hidden" name="email" value={email} />
           <input type="hidden" name="next" value={next} />
-          <input
-            name="token"
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            placeholder="000000"
-            aria-label="Six-digit verification code"
-            required
-            className="mx-auto block w-full max-w-sm rounded-lg border border-ink/10 bg-canvas p-4 text-center text-2xl tracking-[0.5em] outline-none focus:border-accent"
-          />
+          <VerificationCodeInput />
 
           <FormSubmitButton
             pendingText="Verifying..."
