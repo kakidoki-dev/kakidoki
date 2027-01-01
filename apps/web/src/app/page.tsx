@@ -5,6 +5,7 @@ import { ShelfSkeleton } from "../components/skeletons";
 import Link from "next/link";
 import { cache, Suspense } from "react";
 import { HomeCommunity, HomeFeatures } from "../components/home-community";
+import HomeMutualReviews from "../components/home-mutual-reviews";
 import FeaturedCarousel from "../components/featured-carousel";
 import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
@@ -86,6 +87,10 @@ export default function HomePage() {
 
       <Suspense fallback={null}>
         <HomeFeatures />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <HomeMutualReviews />
       </Suspense>
 
       <Suspense fallback={<ShelfSkeleton />}>
@@ -227,7 +232,7 @@ async function RecentlyAdded() {
     .limit(8);
 
   return (
-    <section className="mx-auto max-w-[1680px] px-6 pb-16">
+    <section className="mx-auto max-w-[1680px] px-6 pb-8">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm text-accent-ink">DISCOVER</p>
