@@ -29,8 +29,7 @@ export default function ReviewerList({ reviewers }: { reviewers: Reviewer[] }) {
                 <span className="block text-sm text-ink-muted">
                   {reviewer.reviews}{" "}
                   {Number(reviewer.reviews) === 1 ? "review" : "reviews"}
-                  {reviewer.recent_reviews > 0 &&
-                    `, ${reviewer.recent_reviews} this month`}
+                  {`, ${reviewer.recent_reviews} this month`}
                 </span>
               </span>
             </Link>

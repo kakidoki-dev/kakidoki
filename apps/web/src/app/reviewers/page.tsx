@@ -18,7 +18,7 @@ export default async function ReviewersPage() {
       <div className="mx-auto max-w-2xl px-6 py-12">
         <h1 className="text-4xl font-bold">Popular reviewers</h1>
         <p className="mb-8 mt-3 text-ink-muted">
-          The readers who wrote the most reviews in the past 30 days.
+          The readers who wrote the most reviews this month.
         </p>
         {reviewers.length > 0 ? (
           <ReviewerList reviewers={reviewers} />
