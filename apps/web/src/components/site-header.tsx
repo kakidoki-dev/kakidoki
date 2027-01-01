@@ -38,16 +38,46 @@ export default function SiteHeader() {
           <HeaderSearch />
         </div>
 
-        <Suspense
-          fallback={
-            <span
-              aria-hidden="true"
-              className="h-10 w-10 animate-pulse rounded-full bg-ink/5"
-            />
-          }
-        >
-          <AccountMenu />
-        </Suspense>
+        <div className="flex items-center gap-1">
+          <Dropdown className="relative md:hidden">
+            <summary
+              aria-label="Open theme menu"
+              className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full border border-ink/15 bg-surface text-ink-soft hover:border-ink/30 hover:bg-raised hover:text-ink [&::-webkit-details-marker]:hidden"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-5 w-5"
+              >
+                <path d="M12 3a9 9 0 1 0 0 18h1.5a1.5 1.5 0 0 0 0-3H12a2 2 0 0 1 0-4h3a6 6 0 0 0 0-12h-3Z" />
+                <circle cx="7.5" cy="10.5" r=".75" fill="currentColor" stroke="none" />
+                <circle cx="9.5" cy="6.5" r=".75" fill="currentColor" stroke="none" />
+                <circle cx="15" cy="6.5" r=".75" fill="currentColor" stroke="none" />
+                <circle cx="18" cy="10" r=".75" fill="currentColor" stroke="none" />
+              </svg>
+            </summary>
+            <div className="absolute right-0 mt-3 w-44 rounded-xl border border-ink/10 bg-surface p-3 shadow-xl">
+              <p className="mb-2 text-sm font-medium text-ink-soft">Theme</p>
+              <ThemePicker />
+            </div>
+          </Dropdown>
+
+          <Suspense
+            fallback={
+              <span
+                aria-hidden="true"
+                className="h-10 w-10 animate-pulse rounded-full bg-ink/5"
+              />
+            }
+          >
+            <AccountMenu />
+          </Suspense>
+        </div>
       </div>
     </header>
   );
