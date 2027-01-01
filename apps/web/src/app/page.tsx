@@ -5,7 +5,7 @@ import { ShelfSkeleton } from "../components/skeletons";
 import Link from "next/link";
 import { cache, Suspense } from "react";
 import { HomeCommunity, HomeFeatures } from "../components/home-community";
-import Spotlight from "../components/spotlight";
+import FeaturedCarousel from "../components/featured-carousel";
 import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
 import { getShowAdultContent } from "../lib/adult-content";
@@ -21,6 +21,8 @@ type WeeklyTop10Item = {
   weekly_rating: number;
   weekly_rating_count: number;
 };
+
+type HomeMediaType = "manga" | "manhwa" | "manhua" | "light_novel";
 
 function pickRandomItems<T>(items: T[], count: number): T[] {
   const shuffled = [...items];
@@ -43,7 +45,7 @@ export default function HomePage() {
       <SiteHeader />
 
       {/* Hero */}
-      <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-16 lg:grid-cols-[1fr_auto]">
+      <section className="mx-auto grid max-w-[1680px] items-center gap-12 px-6 py-16 lg:grid-cols-2">
         <div className="max-w-3xl">
           <p className="text-sm font-semibold uppercase tracking-[0.25em] text-accent-ink">
             Your stories. Your collection.
@@ -75,7 +77,7 @@ export default function HomePage() {
 
         <Suspense
           fallback={
-            <div className="hidden h-[430px] w-64 animate-pulse rounded-xl bg-ink/5 lg:block" />
+            <div className="hidden h-[320px] w-full animate-pulse rounded-xl bg-ink/5 lg:block" />
           }
         >
           <HomeSpotlight />
@@ -111,7 +113,7 @@ export default function HomePage() {
         <CatalogShelves />
       </Suspense>
 
-      <p className="mx-auto max-w-7xl px-6 pb-12 text-xs text-ink-faint">
+      <p className="mx-auto max-w-[1680px] px-6 pb-12 text-xs text-ink-faint">
         Catalog information provided by{" "}
         <a
           href="https://www.mangaupdates.com/"
@@ -147,7 +149,7 @@ async function WeeklyTop10() {
   const weeklyTop10 = data as WeeklyTop10Item[] | null;
 
   return (
-    <section className="mx-auto max-w-7xl px-6 pb-16">
+    <section className="mx-auto max-w-[1680px] px-6 pb-16">
       <div>
         <p className="text-sm text-accent-ink">COMMUNITY PICKS</p>
         <h2 className="mt-2 text-2xl font-bold">Weekly Top 10</h2>
@@ -225,7 +227,7 @@ async function RecentlyAdded() {
     .limit(8);
 
   return (
-    <section className="mx-auto max-w-7xl px-6 pb-16">
+    <section className="mx-auto max-w-[1680px] px-6 pb-16">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm text-accent-ink">DISCOVER</p>
@@ -306,24 +308,41 @@ const getHomePicks = cache(async () => {
   if (error) console.error("Catalog visibility check failed:", error.message);
 
   const visibleIds = new Set((visibleRows ?? []).map((row) => row.id));
-  const pick = (type: string) =>
-    pickRandomItems(
-      (catalog[type] ?? []).filter((item) => visibleIds.has(item.id)),
-      8
+  const pick = async (type: HomeMediaType) => {
+    const catalogItems = (catalog[type] ?? []).filter((item) =>
+      visibleIds.has(item.id)
     );
+    if (catalogItems.length > 0) return pickRandomItems(catalogItems, 8);
 
-  return {
-    manga: pick("manga"),
-    manhwa: pick("manhwa"),
-    manhua: pick("manhua"),
-    lightNovels: pick("light_novel"),
+    const { data, error: fallbackError } = await supabase
+      .from("media")
+      .select("id, title, slug, media_type, cover_url, release_year")
+      .eq("media_type", type)
+      .order("created_at", { ascending: false })
+      .limit(8);
+
+    if (fallbackError) {
+      console.error(`Home ${type} fallback failed:`, fallbackError.message);
+      return [];
+    }
+
+    return data ?? [];
   };
+
+  const [manga, manhwa, manhua, lightNovels] = await Promise.all([
+    pick("manga"),
+    pick("manhwa"),
+    pick("manhua"),
+    pick("light_novel"),
+  ]);
+
+  return { manga, manhwa, manhua, lightNovels };
 });
 
 async function HomeSpotlight() {
   const picks = await getHomePicks();
   const items = Object.values(picks)
-    .flatMap((shelf) => shelf.filter((item) => item.cover_url).slice(0, 2))
+    .flatMap((shelf) => shelf.filter((item) => item.cover_url).slice(0, 6))
     .map(({ id, title, slug, media_type, cover_url }) => ({
       id,
       title,
@@ -332,7 +351,7 @@ async function HomeSpotlight() {
       cover_url,
     }));
 
-  return <Spotlight items={pickRandomItems(items, items.length)} />;
+  return <FeaturedCarousel items={pickRandomItems(items, items.length)} />;
 }
 
 async function CatalogShelves() {

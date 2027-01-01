@@ -2,7 +2,7 @@ const block = "animate-pulse rounded-lg bg-ink/5 motion-reduce:animate-none";
 
 export function ShelfSkeleton({ cards = 8 }: { cards?: number }) {
   return (
-    <section className="mx-auto max-w-7xl px-6 pb-12">
+    <section className="mx-auto max-w-[1680px] px-6 pb-12">
       <div className={`${block} mb-5 h-7 w-40`} />
       <div className="flex gap-4 overflow-hidden pb-4">
         {Array.from({ length: cards }, (_, index) => (

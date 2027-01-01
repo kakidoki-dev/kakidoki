@@ -34,7 +34,7 @@ export async function HomeCommunity() {
   const people = (reviewers.data ?? []) as Reviewer[];
 
   return (
-    <section className="mx-auto grid max-w-7xl gap-12 px-6 pb-16 lg:grid-cols-[1fr_300px]">
+    <section className="mx-auto grid max-w-[1680px] gap-12 px-6 pb-16 lg:grid-cols-[1fr_300px]">
       <div className="min-w-0">
         <Heading title="Popular Lists" href="/lists" />
         {cards.length > 0 ? (
@@ -98,7 +98,7 @@ export async function HomeFeatures() {
   if (await getCurrentUser()) return null;
 
   return (
-    <section className="mx-auto max-w-7xl px-6 pb-16">
+    <section className="mx-auto max-w-[1680px] px-6 pb-16">
       <h2 className="text-2xl font-bold">KakiDoki lets you…</h2>
       <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {features.map(([icon, text]) => (

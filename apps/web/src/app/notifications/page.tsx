@@ -8,55 +8,12 @@ import MuteButton from "../../components/mute-button";
 import SiteHeader from "../../components/site-header";
 import { getCurrentUser } from "../../lib/supabase/current-user";
 import { createClient } from "../../lib/supabase/server";
+import {
+  describeNotification,
+  type NotificationItem,
+} from "../../lib/notifications";
 
 export const metadata: Metadata = { title: "Notifications" };
-
-type Notification = {
-  kind: "reaction" | "reply" | "list_like" | "follow";
-  review_id: string | null;
-  comment_id: string | null;
-  list_id: string | null;
-  // Missing until the matching migration has run.
-  actor_id?: string;
-  following?: boolean;
-  username: string;
-  display_name: string | null;
-  avatar_url: string | null;
-  others: number;
-  title: string | null;
-  slug: string | null;
-  created_at: string;
-  unread: boolean;
-  muted: boolean;
-};
-
-function describe(item: Notification, ownUsername: string) {
-  const post = item.review_id ? "review" : "chapter comment";
-  const on = item.title ? ` on ${item.title}` : "";
-  const media = item.review_id
-    ? `/media/${item.slug}#review-${item.review_id}`
-    : `/media/${item.slug}#comment-${item.comment_id}`;
-
-  switch (item.kind) {
-    case "reaction":
-      return { text: `reacted to your ${post}${on}`, href: media };
-    case "reply":
-      return { text: `replied to your ${post}${on}`, href: media };
-    case "list_like":
-      return {
-        text: `liked your list ${item.title ?? ""}`,
-        href: `/lists/${item.list_id}`,
-      };
-    case "follow":
-      return {
-        text: "followed you",
-        href:
-          Number(item.others) > 0
-            ? `/profile/${ownUsername}/follows`
-            : `/profile/${item.username}`,
-      };
-  }
-}
 
 export default async function NotificationsPage() {
   const user = await getCurrentUser();
@@ -69,7 +26,7 @@ export default async function NotificationsPage() {
   ]);
   if (error) console.error("Could not load notifications:", error.message);
 
-  const items = (data ?? []) as Notification[];
+  const items = (data ?? []) as NotificationItem[];
   const newest = items.find((item) => item.unread)?.created_at;
 
   return (
@@ -89,7 +46,10 @@ export default async function NotificationsPage() {
             {items.map((item) => {
               const name = item.display_name || item.username;
               const others = Number(item.others);
-              const { text, href } = describe(item, profile?.username ?? "");
+              const { text, href } = describeNotification(
+                item,
+                profile?.username ?? ""
+              );
               const postId = item.review_id ?? item.comment_id;
 
               return (

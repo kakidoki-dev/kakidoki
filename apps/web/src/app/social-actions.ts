@@ -195,12 +195,17 @@ export async function resolvePostReport(formData: FormData) {
   redirect(`${path}?updated=true`);
 }
 
-export async function markNotificationsRead(before: string) {
-  if (Number.isNaN(Date.parse(before))) return;
+export async function markNotificationsRead(before: string): Promise<boolean> {
+  if (Number.isNaN(Date.parse(before))) return false;
 
   const { supabase } = await signedIn("/notifications");
   const { error } = await supabase.rpc("mark_notifications_read", {
     p_before: before,
   });
-  if (error) console.error("Marking as read failed:", error.message);
+  if (error) {
+    console.error("Marking as read failed:", error.message);
+    return false;
+  }
+
+  return true;
 }

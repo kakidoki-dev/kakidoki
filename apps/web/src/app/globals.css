@@ -15,6 +15,7 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-ink: var(--accent-ink);
+  --color-brand: var(--brand);
   --color-danger: var(--danger);
   --color-success: var(--success);
 }
@@ -30,6 +31,7 @@
   --ink-soft: #D1D5DC;
   --ink-muted: #99A1AF;
   --ink-faint: #8B93A2;
+  --brand: #FFFFFF;
 
   --accent: #E6A23C;
   --accent-hover: #F0B34F;
@@ -51,6 +53,7 @@
   --ink-soft: #443D35;
   --ink-muted: #5A5147;
   --ink-faint: #6F6558;
+  --brand: #000000;
 
   --accent-hover: #D9922A;
   --accent-ink: #8A5509;
@@ -58,6 +61,42 @@
   --danger: #B42318;
   --success: #1B6E36;
   --star-empty: #CFC4B2;
+}
+
+:root[data-theme="blue"] {
+  color-scheme: dark;
+  --canvas: #0D1729;
+  --surface: #14223A;
+  --raised: #1D304D;
+
+  --ink: #F1F6FF;
+  --ink-soft: #D4E1F7;
+  --ink-muted: #A7B9D7;
+  --ink-faint: #8EA2C2;
+
+  --accent: #5B9BFF;
+  --accent-hover: #78AEFF;
+  --accent-ink: #82B6FF;
+
+  --star-empty: #506482;
+}
+
+:root[data-theme="purple"] {
+  color-scheme: dark;
+  --canvas: #181222;
+  --surface: #241A34;
+  --raised: #322344;
+
+  --ink: #FBF7FF;
+  --ink-soft: #E8DDF5;
+  --ink-muted: #BEACD2;
+  --ink-faint: #A895BC;
+
+  --accent: #A989F5;
+  --accent-hover: #B99EFF;
+  --accent-ink: #C2AAFF;
+
+  --star-empty: #645575;
 }
 
 * {
