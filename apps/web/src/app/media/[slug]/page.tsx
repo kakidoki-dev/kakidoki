@@ -8,6 +8,8 @@ import { createClient } from "../../../lib/supabase/server";
 import SiteHeader from "../../../components/site-header";
 import ReadingLogSection from "../../../components/reading-log-section";
 import AddToList from "../../../components/add-to-list";
+import CountView from "../../../components/count-view";
+import StoryStats from "../../../components/story-stats";
 import MediaTags from "../../../components/media-tags";
 import ChapterDiscussion from "../../../components/chapter-discussion";
 
@@ -152,6 +154,7 @@ export default async function MediaPage({
   return (
     <main className="min-h-screen bg-canvas text-ink">
       <SiteHeader />
+      <CountView mediaId={media.id} />
 
       <div className="mx-auto max-w-6xl px-6 py-10">
         <Link
@@ -221,6 +224,8 @@ export default async function MediaPage({
                   : media.content_rating}
               </span>
             </div>
+
+            <StoryStats mediaId={media.id} slug={media.slug} />
 
             <div className="mt-10 border-t border-ink/10 pt-6">
               <h2 className="text-xl font-semibold">Synopsis</h2>

@@ -10,7 +10,11 @@ import FeaturedCarousel from "../components/featured-carousel";
 import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
 import { getShowAdultContent } from "../lib/adult-content";
-import { getMangaUpdatesHomeCatalog } from "../lib/catalog/mangaupdates";
+import {
+  getMangaUpdatesHomeCatalog,
+  type CatalogShelfItem,
+} from "../lib/catalog/mangaupdates";
+import { getMediaStats } from "../lib/media-stats";
 
 type WeeklyTop10Item = {
   id: string;
@@ -22,6 +26,8 @@ type WeeklyTop10Item = {
   weekly_rating: number;
   weekly_rating_count: number;
 };
+
+const shelfSize = 8;
 
 type HomeMediaType = "manga" | "manhwa" | "manhua" | "light_novel";
 
@@ -313,15 +319,17 @@ const getHomePicks = cache(async () => {
   if (error) console.error("Catalog visibility check failed:", error.message);
 
   const visibleIds = new Set((visibleRows ?? []).map((row) => row.id));
-  const pick = async (type: HomeMediaType) => {
+  const pick = async (type: HomeMediaType): Promise<CatalogShelfItem[]> => {
     const catalogItems = (catalog[type] ?? []).filter((item) =>
       visibleIds.has(item.id)
     );
-    if (catalogItems.length > 0) return pickRandomItems(catalogItems, 8);
+    if (catalogItems.length > 0) return pickRandomItems(catalogItems, 50);
 
     const { data, error: fallbackError } = await supabase
       .from("media")
-      .select("id, title, slug, media_type, cover_url, release_year")
+      .select(
+        "id, title, slug, media_type, cover_url, release_year, content_rating"
+      )
       .eq("media_type", type)
       .order("created_at", { ascending: false })
       .limit(8);
@@ -346,15 +354,25 @@ const getHomePicks = cache(async () => {
 
 async function HomeSpotlight() {
   const picks = await getHomePicks();
-  const items = Object.values(picks)
-    .flatMap((shelf) => shelf.filter((item) => item.cover_url).slice(0, 6))
-    .map(({ id, title, slug, media_type, cover_url }) => ({
+  // Enough of every type to leave something to show after filtering.
+  const featured = Object.values(picks).flatMap((shelf) =>
+    shelf.filter((item) => item.cover_url).slice(0, 40)
+  );
+  const stats = await getMediaStats(
+    await createClient(),
+    featured.map((item) => item.id)
+  );
+  const items = featured.map(
+    ({ id, title, slug, media_type, cover_url, genres }) => ({
       id,
       title,
       slug,
       media_type,
       cover_url,
-    }));
+      genres: genres ?? [],
+      stats: stats && (stats.get(id) ?? { views: 0, likes: 0 }),
+    })
+  );
 
   return <FeaturedCarousel items={pickRandomItems(items, items.length)} />;
 }
@@ -367,25 +385,25 @@ async function CatalogShelves() {
       <MediaShelf
         title="Manga"
         href="/explore?type=manga"
-        items={manga}
+        items={manga.slice(0, shelfSize)}
       />
 
       <MediaShelf
         title="Manhwa"
         href="/explore?type=manhwa"
-        items={manhwa}
+        items={manhwa.slice(0, shelfSize)}
       />
 
       <MediaShelf
         title="Manhua"
         href="/explore?type=manhua"
-        items={manhua}
+        items={manhua.slice(0, shelfSize)}
       />
 
       <MediaShelf
         title="Light Novels"
         href="/explore?type=light_novel"
-        items={lightNovels}
+        items={lightNovels.slice(0, shelfSize)}
       />
     </>
   );

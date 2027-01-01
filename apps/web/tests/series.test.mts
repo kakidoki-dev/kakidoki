@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   getAlternativeTitles,
+  getGenres,
   getStatus,
   interleave,
   isAdultTitle,
@@ -27,6 +28,14 @@ test("matches original titles, punctuation and word order", () => {
   assert.equal(matchesQuery("spy family", ["SPY×FAMILY"]), true);
   assert.equal(matchesQuery("titan attack", ["Attack on Titan"]), true);
   assert.equal(matchesQuery("one piece", ["Steel Ball Run", undefined]), false);
+});
+
+test("lists each genre once", () => {
+  assert.deepEqual(
+    getGenres({ genres: [{ genre: " Action " }, { genre: "Action" }, {}] }),
+    ["Action"]
+  );
+  assert.deepEqual(getGenres({}), []);
 });
 
 test("reads the publication status", () => {
