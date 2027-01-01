@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
 import {
   getAlternativeTitles,
+  getGenres,
   getStatus,
   interleave,
   isAdultTitle,
@@ -23,6 +24,7 @@ export type CatalogShelfItem = {
   cover_url: string | null;
   release_year: number | null;
   content_rating: string;
+  genres?: string[];
 };
 
 export type CatalogPageResult = {
@@ -160,6 +162,12 @@ async function loadCatalogPage(
   );
 
   const stored = await storeRows(admin, rows);
+  const genres = new Map(
+    results.map(({ record }) => [
+      String(record?.series_id ?? ""),
+      getGenres(record ?? {}),
+    ])
+  );
 
   return {
     hasMore,
@@ -176,6 +184,7 @@ async function loadCatalogPage(
           cover_url: row.cover_url,
           release_year: row.release_year,
           content_rating: row.content_rating,
+          genres: genres.get(externalId),
           externalId,
           needsDetails: needsDetails(row),
         },
@@ -291,7 +300,7 @@ export async function findOrAddSeries(
 
 const getCachedCatalogPage = unstable_cache(
   loadCatalogPage,
-  ["mangaupdates-category-page-v8"],
+  ["mangaupdates-category-page-v9"],
   { revalidate: 60 * 60 * 24 }
 );
 
@@ -373,6 +382,7 @@ function toVisibleItems(
       cover_url: item.cover_url,
       release_year: item.release_year,
       content_rating: item.content_rating,
+      genres: item.genres,
     }));
 }
 

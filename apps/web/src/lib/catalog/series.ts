@@ -43,6 +43,16 @@ export function isAdultTitle(series: MangaUpdatesSeries): boolean {
   return adultWords.test(labels);
 }
 
+export function getGenres(series: MangaUpdatesSeries): string[] {
+  return [
+    ...new Set(
+      (series.genres ?? [])
+        .map((item) => String(item.genre ?? "").trim())
+        .filter(Boolean)
+    ),
+  ];
+}
+
 export function getStatus(series: MangaUpdatesSeries) {
   const statusText = String(series.status ?? "").toLowerCase();
 

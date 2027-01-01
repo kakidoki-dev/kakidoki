@@ -217,6 +217,45 @@ export async function toggleReaction(
   return {};
 }
 
+// Takes the wanted state, so a repeated click can't undo itself.
+export async function setMediaLike(
+  mediaId: string,
+  slug: string,
+  liked: boolean
+): Promise<{ error?: string }> {
+  if (!isUuid(mediaId) || !/^[a-zA-Z0-9-]+$/.test(slug)) {
+    return { error: "That didn’t work. Refresh the page and try again." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
+  }
+
+  const { error } = liked
+    ? await supabase
+        .from("media_likes")
+        .insert({ media_id: mediaId, user_id: user.id })
+    : await supabase
+        .from("media_likes")
+        .delete()
+        .eq("media_id", mediaId)
+        .eq("user_id", user.id);
+
+  // 23505: already liked, for example in another tab.
+  if (error && error.code !== "23505") {
+    console.error("Saving a like failed:", error.message);
+    return { error: "Your like wasn’t saved. Please try again." };
+  }
+
+  revalidatePath(`/media/${slug}`);
+  return {};
+}
+
 export async function reportUnmarkedSpoiler(formData: FormData) {
   const mediaId = String(formData.get("mediaId") ?? "");
   const slug = String(formData.get("slug") ?? "");
