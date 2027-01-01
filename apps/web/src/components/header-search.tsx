@@ -107,6 +107,7 @@ export default function HeaderSearch() {
         value={value}
         maxLength={100}
         autoComplete="off"
+        suppressHydrationWarning
         aria-label="Search Kakidoki"
         placeholder="Search Kakidoki"
         onFocus={() => setOpen(true)}

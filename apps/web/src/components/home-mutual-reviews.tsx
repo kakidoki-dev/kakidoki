@@ -80,7 +80,7 @@ export default async function HomeMutualReviews() {
     .select("id, user_id, media_id, rating, created_at")
     .in("user_id", mutualIds)
     .order("created_at", { ascending: false })
-    .limit(100);
+    .limit(300);
 
   if (reviewsError) {
     console.error("Could not load mutual reviews:", reviewsError.message);
@@ -101,7 +101,7 @@ export default async function HomeMutualReviews() {
     if (count >= 3) return false;
     countsByUser.set(review.user_id, count + 1);
     return true;
-  }).slice(0, 12);
+  });
 
   if (reviewRows.length === 0) {
     return (
@@ -172,7 +172,7 @@ export default async function HomeMutualReviews() {
                 key={review.id}
                 className="w-40 shrink-0 sm:w-48"
               >
-                <article>
+                <article className="flex h-full flex-col">
                   <Link
                     href={`/media/${item.slug}#review-${review.id}`}
                     className="group"
@@ -191,15 +191,15 @@ export default async function HomeMutualReviews() {
                         </div>
                       )}
                     </div>
-                    <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-accent-ink">
+                    <h3 className="mt-3 min-h-12 line-clamp-2 font-semibold group-hover:text-accent-ink">
                       {item.title}
                     </h3>
                   </Link>
-                  <div className="mt-2 flex min-w-0 items-center gap-2">
+                  <div className="mt-auto flex h-6 min-w-0 items-center gap-2">
                     <Link
                       href={`/profile/${encodeURIComponent(profile.username)}`}
                       title={name}
-                      className="flex min-w-0 items-center gap-2 text-xs text-ink-muted hover:text-accent-ink"
+                      className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap text-xs text-ink-muted hover:text-accent-ink"
                     >
                       <Avatar
                         name={name}
