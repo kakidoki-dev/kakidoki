@@ -7,6 +7,7 @@ import { getCurrentUser } from "../../lib/supabase/current-user";
 import { createClient } from "../../lib/supabase/server";
 import SiteHeader from "../../components/site-header";
 import StarRating from "../../components/star-rating";
+import Avatar from "../../components/avatar";
 import FormSubmitButton from "../../components/form-submit-button";
 import { SearchIcon } from "../../components/header-search";
 import { GridSkeleton, LoadingLabel } from "../../components/skeletons";
@@ -45,6 +46,12 @@ type MediaRow = {
   release_year: number | null;
   average_rating?: number | null;
   rating_count?: number | null;
+};
+
+type ProfileRow = {
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
 };
 
 const publicMediaColumns =
@@ -149,8 +156,8 @@ export default async function ExplorePage({
               name="q"
               defaultValue={query}
               maxLength={100}
-              aria-label="Search titles"
-              placeholder="Search titles, including original names..."
+              aria-label="Search titles or usernames"
+              placeholder="Search titles or usernames..."
               className="w-full rounded-lg border border-ink/10 bg-surface py-3 pl-12 pr-4 outline-none focus:border-accent"
             />
           </div>
@@ -314,6 +321,27 @@ async function ExploreResults({
   const user = await getCurrentUser();
 
   const showAdultContent = user ? await getShowAdultContent(supabase) : false;
+  const usernameQuery = query.startsWith("@") ? query.slice(1) : query;
+  const canSearchPeople = /^[a-zA-Z0-9_]{2,24}$/.test(usernameQuery);
+  let people: ProfileRow[] = [];
+  let peopleSearchError = false;
+
+  if (canSearchPeople) {
+    const escapedUsername = usernameQuery.replace(/[\\%_]/g, "\\$&");
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("username, display_name, avatar_url")
+      .ilike("username", `%${escapedUsername}%`)
+      .order("username", { ascending: true })
+      .limit(8);
+
+    if (error) {
+      console.error("Explore people search failed:", error.message);
+      peopleSearchError = true;
+    } else {
+      people = data ?? [];
+    }
+  }
 
   const usesTags = wantedTags.length + avoidedTags.length > 0;
   const usesMangaUpdates =
@@ -417,6 +445,49 @@ async function ExploreResults({
 
   return (
     <>
+      {(people.length > 0 || peopleSearchError) && (
+        <section className="mt-10">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-semibold">People</h2>
+            {people.length > 0 && (
+              <p className="text-sm text-ink-faint">
+                Matching usernames
+              </p>
+            )}
+          </div>
+          {peopleSearchError ? (
+            <p role="status" className="mt-4 text-danger">
+              Unable to search people right now. Please try again.
+            </p>
+          ) : (
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {people.map((person) => (
+                <li key={person.username}>
+                  <Link
+                    href={`/profile/${encodeURIComponent(person.username)}`}
+                    className="flex items-center gap-3 rounded-xl border border-ink/10 bg-surface p-4 transition hover:border-accent/50 hover:bg-raised"
+                  >
+                    <Avatar
+                      name={person.display_name || person.username}
+                      url={person.avatar_url}
+                      className="h-11 w-11"
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">
+                        {person.display_name || person.username}
+                      </span>
+                      <span className="block truncate text-sm text-ink-muted">
+                        @{person.username}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       <div className="mt-10 flex items-center justify-between">
         <h2 className="text-xl font-semibold">Browse titles</h2>
         <p className="text-sm text-ink-faint">
