@@ -13,6 +13,11 @@ import { SearchIcon } from "../../components/header-search";
 import { GridSkeleton, LoadingLabel } from "../../components/skeletons";
 import InfiniteCatalogGrid from "../../components/infinite-catalog-grid";
 import { cleanTags, tagGroups, tagLabel, warningGroup } from "../../lib/tags";
+import {
+  searchReaders,
+  searchStories,
+  type FoundReader,
+} from "../../lib/search";
 import { getShowAdultContent } from "../../lib/adult-content";
 import {
   getMangaUpdatesCatalogPage,
@@ -46,12 +51,6 @@ type MediaRow = {
   release_year: number | null;
   average_rating?: number | null;
   rating_count?: number | null;
-};
-
-type ProfileRow = {
-  username: string;
-  display_name: string | null;
-  avatar_url: string | null;
 };
 
 const publicMediaColumns =
@@ -156,8 +155,8 @@ export default async function ExplorePage({
               name="q"
               defaultValue={query}
               maxLength={100}
-              aria-label="Search titles or usernames"
-              placeholder="Search titles or usernames..."
+              aria-label="Search titles or readers"
+              placeholder="Search titles or readers..."
               className="w-full rounded-lg border border-ink/10 bg-surface py-3 pl-12 pr-4 outline-none focus:border-accent"
             />
           </div>
@@ -321,25 +320,15 @@ async function ExploreResults({
   const user = await getCurrentUser();
 
   const showAdultContent = user ? await getShowAdultContent(supabase) : false;
-  const usernameQuery = query.startsWith("@") ? query.slice(1) : query;
-  const canSearchPeople = /^[a-zA-Z0-9_]{2,24}$/.test(usernameQuery);
-  let people: ProfileRow[] = [];
+  let people: FoundReader[] = [];
   let peopleSearchError = false;
 
-  if (canSearchPeople) {
-    const escapedUsername = usernameQuery.replace(/[\\%_]/g, "\\$&");
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("username, display_name, avatar_url")
-      .ilike("username", `%${escapedUsername}%`)
-      .order("username", { ascending: true })
-      .limit(8);
-
-    if (error) {
-      console.error("Explore people search failed:", error.message);
+  if (query.replace(/^@/, "").length >= 2) {
+    try {
+      people = await searchReaders(supabase, query, 8);
+    } catch (error) {
+      console.error(error);
       peopleSearchError = true;
-    } else {
-      people = data ?? [];
     }
   }
 
@@ -392,14 +381,20 @@ async function ExploreResults({
         ? `${publicMediaColumns}, average_rating, rating_count`
         : publicMediaColumns
     )
-    .order("title", { ascending: true })
-    .limit(24);
+    .order("title", { ascending: true });
 
-  if (query) {
-    mediaQuery = mediaQuery.ilike(
-      "title",
-      `%${query.replace(/[\\%_]/g, "\\$&")}%`
-    );
+  let matchIds: string[] | null = null;
+  let storySearchError = false;
+
+  if (query && !catalogPage) {
+    try {
+      matchIds = (await searchStories(supabase, query, 200)).map(
+        (story) => story.id
+      );
+    } catch (error) {
+      console.error(error);
+      storySearchError = true;
+    }
   }
 
   if (selectedType !== "all") {
@@ -432,16 +427,30 @@ async function ExploreResults({
 
     if (tagError) console.error("Tag search failed:", tagError.message);
 
-    mediaQuery = mediaQuery.in(
-      "id",
-      ((tagged ?? []) as { media_id: string }[]).map((row) => row.media_id)
+    const taggedIds = ((tagged ?? []) as { media_id: string }[]).map(
+      (row) => row.media_id
     );
+    matchIds = matchIds
+      ? matchIds.filter((id) => taggedIds.includes(id))
+      : taggedIds;
   }
+
+  // A search needs every match, to keep the closest ones below.
+  mediaQuery = matchIds
+    ? mediaQuery.in("id", matchIds)
+    : mediaQuery.limit(24);
 
   const { data, error } = catalogPage
     ? { data: null, error: null }
     : await mediaQuery;
-  const media = data as MediaRow[] | null;
+  const places = new Map(matchIds?.map((id, index) => [id, index]));
+  // Closest matches first, as the search ranked them. A tag search on its own
+  // stays in title order.
+  const media = query
+    ? ((data ?? []) as unknown as MediaRow[])
+        .sort((a, b) => places.get(a.id)! - places.get(b.id)!)
+        .slice(0, 24)
+    : ((data as unknown as MediaRow[] | null)?.slice(0, 24) ?? null);
 
   return (
     <>
@@ -451,7 +460,7 @@ async function ExploreResults({
             <h2 className="text-xl font-semibold">People</h2>
             {people.length > 0 && (
               <p className="text-sm text-ink-faint">
-                Matching usernames
+                Matching names
               </p>
             )}
           </div>
@@ -507,7 +516,7 @@ async function ExploreResults({
           initialItems={catalogPage.items}
           initialHasMore={catalogPage.hasMore}
         />
-      ) : error ? (
+      ) : error || storySearchError ? (
         <p className="mt-8 text-danger">
           Unable to load the media catalog. Please try again.
         </p>

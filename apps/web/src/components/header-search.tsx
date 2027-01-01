@@ -3,6 +3,7 @@
 import Form from "next/form";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import type { FoundStory } from "../lib/search";
 import Avatar from "./avatar";
 
 type SearchUser = {
@@ -28,13 +29,30 @@ export function SearchIcon({ className = "" }: { className?: string }) {
   );
 }
 
+// While a page loads, its placeholder has a header of its own. This carries what
+// was being typed there over to the header that replaces it.
+let unfinished = { text: "", at: 0 };
+
 export default function HeaderSearch() {
   const formRef = useRef<HTMLFormElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
-  const [titles, setTitles] = useState<string[]>([]);
+  const [titles, setTitles] = useState<FoundStory[]>([]);
   const [users, setUsers] = useState<SearchUser[]>([]);
   const [suggestionQuery, setSuggestionQuery] = useState("");
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const { text, at } = unfinished;
+    unfinished = { text: "", at: 0 };
+    if (!text || Date.now() - at > 3000) return;
+
+    const timer = window.setTimeout(() => {
+      setValue((current) => current || text);
+      inputRef.current?.focus();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const query = value.trim();
   const showSuggestions =
@@ -50,14 +68,14 @@ export default function HeaderSearch() {
     const timer = window.setTimeout(async () => {
       try {
         const [titleResponse, userResponse] = await Promise.all([
-          fetch(`/api/suggest?q=${encodeURIComponent(query)}`, {
+          fetch(`/api/suggest?full=1&q=${encodeURIComponent(query)}`, {
             signal: controller.signal,
           }),
           fetch(`/api/users/search?q=${encodeURIComponent(query)}`, {
             signal: controller.signal,
           }),
         ]);
-        const nextTitles: string[] = titleResponse.ok
+        const nextTitles: FoundStory[] = titleResponse.ok
           ? await titleResponse.json()
           : [];
         const userData: { users: SearchUser[] } = userResponse.ok
@@ -97,11 +115,15 @@ export default function HeaderSearch() {
       action="/explore"
       role="search"
       data-navigates="true"
-      onSubmit={() => setOpen(false)}
+      onSubmit={() => {
+        unfinished = { text: "", at: 0 };
+        setOpen(false);
+      }}
       className="relative w-full md:max-w-md"
     >
       <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
       <input
+        ref={inputRef}
         type="search"
         name="q"
         value={value}
@@ -113,6 +135,7 @@ export default function HeaderSearch() {
         onFocus={() => setOpen(true)}
         onChange={(event) => {
           setValue(event.target.value);
+          unfinished = { text: event.target.value, at: Date.now() };
           setOpen(true);
         }}
         onKeyDown={(event) => {
@@ -131,8 +154,8 @@ export default function HeaderSearch() {
                 Stories
               </h2>
               <ul>
-                {titles.map((title) => (
-                  <li key={title}>
+                {titles.map(({ id, title, also_known_as }) => (
+                  <li key={id}>
                     <button
                       type="button"
                       onClick={() => {
@@ -146,6 +169,11 @@ export default function HeaderSearch() {
                       className="w-full px-4 py-2 text-left text-sm hover:bg-ink/5"
                     >
                       {title}
+                      {also_known_as && (
+                        <span className="block truncate text-xs text-ink-muted">
+                          {also_known_as}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}

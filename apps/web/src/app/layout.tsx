@@ -22,7 +22,7 @@ const dmSans = DM_Sans({
   display: "swap",
 });
 
-const themeScript = `try{const theme=localStorage.getItem("kakidoki:theme");if(["light","blue","purple"].includes(theme))document.documentElement.dataset.theme=theme}catch{}`;
+const themeScript = `try{const theme=localStorage.getItem("kakidoki:theme");if(["light","blue","purple","pink"].includes(theme))document.documentElement.dataset.theme=theme}catch{}`;
 
 export const metadata: Metadata = {
   title: {

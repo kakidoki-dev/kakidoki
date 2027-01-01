@@ -1,17 +1,13 @@
 import { NextResponse } from "next/server";
+import { searchReaders } from "../../../../lib/search";
 import { createClient } from "../../../../lib/supabase/server";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const rawQuery = (searchParams.get("q") ?? "").trim();
-  const query = rawQuery.startsWith("@") ? rawQuery.slice(1) : rawQuery;
+  const query = (searchParams.get("q") ?? "").trim().slice(0, 100);
 
-  if (query.length < 2) return NextResponse.json({ users: [] });
-  if (query.length > 24 || !/^[a-zA-Z0-9_]+$/.test(query)) {
-    return NextResponse.json(
-      { error: "Search with letters, numbers, and underscores only." },
-      { status: 400 }
-    );
+  if (query.replace(/^@/, "").length < 2) {
+    return NextResponse.json({ users: [] });
   }
 
   const supabase = await createClient();
@@ -24,22 +20,24 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Sign in to search users." }, { status: 401 });
   }
 
-  const escapedQuery = query.replace(/[\\%_]/g, "\\$&");
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("username, display_name, avatar_url")
-    .neq("id", user.id)
-    .ilike("username", `%${escapedQuery}%`)
-    .order("username", { ascending: true })
-    .limit(10);
+  try {
+    const readers = await searchReaders(supabase, query, 11);
 
-  if (error) {
-    console.error("User search failed:", error.message);
+    return NextResponse.json({
+      users: readers
+        .filter((reader) => reader.id !== user.id)
+        .slice(0, 10)
+        .map(({ username, display_name, avatar_url }) => ({
+          username,
+          display_name,
+          avatar_url,
+        })),
+    });
+  } catch (error) {
+    console.error("User search failed:", error);
     return NextResponse.json(
       { error: "Unable to search users right now." },
       { status: 500 }
     );
   }
-
-  return NextResponse.json({ users: data ?? [] });
 }
