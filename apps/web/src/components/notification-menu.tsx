@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type MouseEvent } from "react";
 import { markNotificationsRead } from "../app/social-actions";
 import {
@@ -21,12 +22,23 @@ export default function NotificationMenu({
   unreadCount: number;
   loadError: boolean;
 }) {
+  const router = useRouter();
   const [unread, setUnread] = useState(unreadCount);
   const [readBefore, setReadBefore] = useState<string | null>(null);
   const [markError, setMarkError] = useState(false);
   const visibleUnread = (item: NotificationItem) =>
     item.unread && (!readBefore || item.created_at > readBefore);
   const newestUnread = items.find(visibleUnread)?.created_at;
+
+  async function handleBellClick(event: MouseEvent<HTMLElement>) {
+    if (window.matchMedia("(max-width: 1023px), (pointer: coarse)").matches) {
+      event.preventDefault();
+      router.push("/notifications");
+      return;
+    }
+
+    await markViewed(event);
+  }
 
   async function markViewed(event: MouseEvent<HTMLElement>) {
     if (event.currentTarget.parentElement?.hasAttribute("open")) return;
@@ -51,7 +63,7 @@ export default function NotificationMenu({
       <summary
         aria-label={unread > 0 ? `Notifications, ${unread} new` : "Notifications"}
         className="relative flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full text-ink-soft hover:bg-ink/10 hover:text-ink [&::-webkit-details-marker]:hidden"
-        onClick={markViewed}
+        onClick={handleBellClick}
       >
         <svg
           aria-hidden="true"
