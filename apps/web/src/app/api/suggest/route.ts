@@ -25,6 +25,56 @@ export async function GET(request: Request) {
     const supabase = await createClient();
     const stories = await searchStories(supabase, query, 8);
 
+    if (searchParams.get("full") === "1") {
+      if (stories.length === 0) return NextResponse.json([]);
+
+      const storyIds = stories.map((story) => story.id);
+      const { data: media, error: mediaError } = await supabase
+        .from("media")
+        .select("id, release_year, average_rating")
+        .in("id", storyIds);
+
+      if (mediaError) {
+        throw new Error(`Could not load story sort details: ${mediaError.message}`);
+      }
+
+      const { data: userData, error: userError } =
+        await supabase.auth.getUser();
+      if (userError && userError.name !== "AuthSessionMissingError") {
+        throw new Error(`Could not load the current user: ${userError.message}`);
+      }
+      const user = userError ? null : userData.user;
+
+      const reviewsResult = user
+        ? await supabase
+            .from("reviews")
+            .select("media_id, rating")
+            .eq("user_id", user.id)
+            .in("media_id", storyIds)
+        : { data: [], error: null };
+      if (reviewsResult.error) {
+        throw new Error(`Could not load story ratings: ${reviewsResult.error.message}`);
+      }
+
+      const mediaById = new Map((media ?? []).map((item) => [item.id, item]));
+      const ratingById = new Map(
+        (reviewsResult.data ?? []).map((review) => [review.media_id, review.rating])
+      );
+
+      return NextResponse.json(
+        stories.map((story) => {
+          const details = mediaById.get(story.id);
+          return {
+            ...story,
+            release_year: details?.release_year ?? null,
+            average_rating: Number(details?.average_rating ?? 0),
+            owner_rating: ratingById.get(story.id) ?? null,
+          };
+        }),
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+
     // Pages opened before the last release still expect only the titles.
     if (searchParams.get("full") === "2") {
       if (stories.length === 0) return NextResponse.json([]);
@@ -159,7 +209,7 @@ export async function GET(request: Request) {
     );
   } catch (error) {
     console.error("Search suggestions failed:", error);
-    if (searchParams.get("full") === "2") {
+    if (["1", "2"].includes(searchParams.get("full") ?? "")) {
       const errorMessage =
         process.env.NODE_ENV === "development" && error instanceof Error
           ? error.message

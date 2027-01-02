@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Avatar from "../../../components/avatar";
+import CopyListShareLink from "../../../components/copy-list-share-link";
 import FormSubmitButton from "../../../components/form-submit-button";
 import ReportButton from "../../../components/report-button";
 import SiteHeader from "../../../components/site-header";
@@ -13,13 +14,15 @@ import { getList } from "./data";
 
 type ListPageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; share?: string }>;
 };
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: ListPageProps): Promise<Metadata> {
-  const found = await getList((await params).id);
+  const [{ id }, { share }] = await Promise.all([params, searchParams]);
+  const found = await getList(id, share);
   return found
     ? {
         title: found.list.title,
@@ -32,9 +35,9 @@ const outline =
   "rounded-lg border border-ink/20 px-4 py-2 text-sm font-semibold hover:bg-ink/10";
 
 export default async function ListPage({ params, searchParams }: ListPageProps) {
-  const [{ id }, { error }] = await Promise.all([params, searchParams]);
+  const [{ id }, { error, share }] = await Promise.all([params, searchParams]);
   const [found, user, supabase] = await Promise.all([
-    getList(id),
+    getList(id, share),
     getCurrentUser(),
     createClient(),
   ]);
@@ -83,7 +86,15 @@ export default async function ListPage({ params, searchParams }: ListPageProps) 
             <span>
               {list.stories} {Number(list.stories) === 1 ? "story" : "stories"}
             </span>
-            {!list.is_public && <span>Private: only you can see this</span>}
+            {list.visibility === "unlisted" && (
+              <span>Anyone with the share link can view</span>
+            )}
+            {list.visibility === "following" && (
+              <span>People you follow can view with the share link</span>
+            )}
+            {list.visibility === "private" && (
+              <span>Private: only you can see this</span>
+            )}
           </div>
 
           {list.description && (
@@ -135,6 +146,15 @@ export default async function ListPage({ params, searchParams }: ListPageProps) 
                 </FormSubmitButton>
               </form>
             )}
+            {isOwner &&
+              (list.visibility === "unlisted" ||
+                list.visibility === "following") &&
+              list.share_token && (
+                <CopyListShareLink
+                  listId={list.id}
+                  shareToken={list.share_token}
+                />
+              )}
             {reported && (
               <ReportButton
                 kind="list"
@@ -145,12 +165,65 @@ export default async function ListPage({ params, searchParams }: ListPageProps) 
           </div>
         </header>
 
-        {stories.length > 0 ? (
+        {stories.length > 0 && list.display_mode === "rows" ? (
+          <ol className="mt-8 space-y-3">
+            {stories.map((story) => (
+              <li
+                key={story.id}
+                className="rounded-lg border border-ink/10 bg-surface"
+              >
+                <Link
+                  href={`/media/${story.slug}`}
+                  className="group flex items-center gap-4 p-3"
+                >
+                  {list.is_ranked && (
+                    <span
+                      aria-label={`Rank ${story.position}`}
+                      className="w-8 shrink-0 text-center text-lg font-bold text-accent-ink"
+                    >
+                      {story.position}
+                    </span>
+                  )}
+                  <div className="h-20 w-14 shrink-0 overflow-hidden rounded bg-raised">
+                    {story.cover_url ? (
+                      <img
+                        loading="lazy"
+                        decoding="async"
+                        src={story.cover_url}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-full items-center justify-center text-xs text-ink-faint">
+                        No cover
+                      </span>
+                    )}
+                  </div>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold group-hover:text-accent-ink">
+                      {story.title}
+                    </span>
+                    {story.release_year && (
+                      <span className="mt-1 block text-sm text-ink-muted">
+                        {story.release_year}
+                      </span>
+                    )}
+                  </span>
+                  {story.owner_rating !== null && (
+                    <span className="shrink-0 text-sm text-ink-muted">
+                      ★ {Number(story.owner_rating).toFixed(1)}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ol>
+        ) : stories.length > 0 ? (
           <ol className="mt-8 grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {stories.map((story) => (
               <li key={story.id}>
                 <Link href={`/media/${story.slug}`} className="group block">
-                  <div className="aspect-[2/3] overflow-hidden rounded-lg bg-raised">
+                  <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-raised">
                     {story.cover_url ? (
                       <img
                         loading="lazy"
@@ -162,6 +235,11 @@ export default async function ListPage({ params, searchParams }: ListPageProps) 
                     ) : (
                       <span className="flex h-full items-center justify-center text-sm text-ink-faint">
                         No cover
+                      </span>
+                    )}
+                    {list.is_ranked && (
+                      <span className="absolute left-2 top-2 rounded-full bg-black/75 px-2.5 py-1 text-sm font-bold text-white">
+                        {story.position}
                       </span>
                     )}
                   </div>

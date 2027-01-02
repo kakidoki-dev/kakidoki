@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { createQuickList } from "../app/lists/actions";
 import { saveQuickLog, setMediaLike } from "../app/media/[slug]/actions";
 import type { FoundStory } from "../lib/search";
 
@@ -66,16 +65,8 @@ export default function QuickLogControl({
   const [error, setError] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
   const [listMenuOpen, setListMenuOpen] = useState(false);
-  const [createListOpen, setCreateListOpen] = useState(false);
-  const [listTitle, setListTitle] = useState("");
-  const [listDescription, setListDescription] = useState("");
-  const [listIsPublic, setListIsPublic] = useState(true);
-  const [listSaving, setListSaving] = useState(false);
-  const [listError, setListError] = useState("");
-  const [createdListId, setCreatedListId] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const listMenuRef = useRef<HTMLDivElement>(null);
-  const listTitleRef = useRef<HTMLInputElement>(null);
 
   function rememberSearch(term: string) {
     try {
@@ -157,22 +148,6 @@ export default function QuickLogControl({
       document.removeEventListener("pointerdown", closeMenu);
     };
   }, [listMenuOpen]);
-
-  useEffect(() => {
-    if (!createListOpen) return;
-
-    document.body.style.overflow = "hidden";
-    listTitleRef.current?.focus();
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setCreateListOpen(false);
-    };
-    document.addEventListener("keydown", closeOnEscape);
-
-    return () => {
-      document.body.style.overflow = "";
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [createListOpen]);
 
   useEffect(() => {
     if (!open || selected || query.trim().length < 2) return;
@@ -292,42 +267,6 @@ export default function QuickLogControl({
     }
   }
 
-  function openCreateList() {
-    setListMenuOpen(false);
-    setListTitle("");
-    setListDescription("");
-    setListIsPublic(true);
-    setListError("");
-    setCreatedListId("");
-    setCreateListOpen(true);
-  }
-
-  function closeCreateList() {
-    setCreateListOpen(false);
-    setListError("");
-    setCreatedListId("");
-  }
-
-  async function submitCreateList(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setListSaving(true);
-    setListError("");
-
-    try {
-      const formData = new FormData(event.currentTarget);
-      const result = await createQuickList(formData);
-      if (result.error || !result.id) {
-        setListError(result.error ?? "Unable to create your list. Please try again.");
-      } else {
-        setCreatedListId(result.id);
-      }
-    } catch {
-      setListError("Unable to create your list. Please try again.");
-    } finally {
-      setListSaving(false);
-    }
-  }
-
   return (
     <>
       {variant === "mobile" ? (
@@ -399,14 +338,14 @@ export default function QuickLogControl({
               role="menu"
               className="absolute right-0 top-full z-30 mt-1 min-w-48 rounded-md border border-ink/15 bg-surface p-1 text-ink shadow-xl"
             >
-              <button
-                type="button"
+              <Link
+                href="/lists/new"
                 role="menuitem"
-                onClick={openCreateList}
-                className="w-full rounded px-3 py-2 text-left text-sm hover:bg-raised"
+                onClick={() => setListMenuOpen(false)}
+                className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-raised"
               >
                 Start a new list...
-              </button>
+              </Link>
             </div>
           )}
         </div>
@@ -827,133 +766,6 @@ export default function QuickLogControl({
           document.body
         )}
 
-      {createListOpen &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-black/70 p-3 backdrop-blur-sm sm:p-6"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) closeCreateList();
-            }}
-          >
-            <section
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="quick-create-list-title"
-              className="my-auto max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl border border-ink/10 bg-surface shadow-2xl"
-            >
-              <div className="flex items-center justify-between border-b border-ink/10 px-5 py-4">
-                <div>
-                  <h2
-                    id="quick-create-list-title"
-                    className="text-xl font-bold"
-                  >
-                    {createdListId ? "Your list is ready" : "Start a new list"}
-                  </h2>
-                  <p className="mt-1 text-sm text-ink-muted">
-                    {createdListId
-                      ? "You can add stories to it whenever you’re ready."
-                      : "Give your list a name to get started."}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Close create list dialog"
-                  onClick={closeCreateList}
-                  className="rounded-full p-2 text-ink-muted hover:bg-ink/10 hover:text-ink"
-                >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    className="h-5 w-5"
-                  >
-                    <path d="m18 6-12 12M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-              <div className="p-5 sm:p-6">
-                {createdListId ? (
-                  <div className="flex flex-wrap justify-end gap-3">
-                    <button
-                      type="button"
-                      onClick={closeCreateList}
-                      className="rounded-lg border border-ink/15 px-5 py-3 font-semibold text-ink-soft hover:bg-ink/5"
-                    >
-                      Done
-                    </button>
-                    <Link
-                      href={`/lists/${createdListId}`}
-                      onClick={closeCreateList}
-                      className="rounded-lg bg-[#00b82a] px-5 py-3 font-bold text-white transition hover:bg-[#00a725]"
-                    >
-                      Open list
-                    </Link>
-                  </div>
-                ) : (
-                  <form onSubmit={submitCreateList} className="space-y-5">
-                    <label className="block text-sm text-ink-soft">
-                      <span className="mb-2 block">Name</span>
-                      <input
-                        ref={listTitleRef}
-                        name="title"
-                        required
-                        maxLength={100}
-                        value={listTitle}
-                        onChange={(event) => setListTitle(event.target.value)}
-                        placeholder="Cozy reads for rainy days"
-                        className="w-full rounded-lg border border-ink/15 bg-raised p-3 text-ink outline-none focus:border-[#00b82a]"
-                      />
-                    </label>
-                    <label className="block text-sm text-ink-soft">
-                      <span className="mb-2 block">Description (optional)</span>
-                      <textarea
-                        name="description"
-                        maxLength={500}
-                        rows={3}
-                        value={listDescription}
-                        onChange={(event) =>
-                          setListDescription(event.target.value)
-                        }
-                        className="w-full resize-none rounded-lg border border-ink/15 bg-raised p-3 text-ink outline-none focus:border-[#00b82a]"
-                      />
-                    </label>
-                    <label className="flex items-center gap-2 text-sm text-ink-soft">
-                      <input
-                        type="checkbox"
-                        name="isPublic"
-                        checked={listIsPublic}
-                        onChange={(event) =>
-                          setListIsPublic(event.target.checked)
-                        }
-                        className="accent-[#00b82a]"
-                      />
-                      Anyone can see this list
-                    </label>
-                    {listError && (
-                      <p role="alert" className="text-sm text-danger">
-                        {listError}
-                      </p>
-                    )}
-                    <div className="flex justify-end border-t border-ink/10 pt-4">
-                      <button
-                        type="submit"
-                        disabled={listSaving || !listTitle.trim()}
-                        className="rounded-lg bg-[#00b82a] px-6 py-3 font-bold text-white transition hover:bg-[#00a725] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {listSaving ? "Creating..." : "Create list"}
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            </section>
-          </div>,
-          document.body
-        )}
     </>
   );
 }

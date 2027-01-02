@@ -33,7 +33,7 @@ export default async function NewListPage({
   return (
     <main className="min-h-screen bg-canvas text-ink">
       <SiteHeader />
-      <div className="mx-auto max-w-2xl px-6 py-12">
+      <div className="mx-auto max-w-6xl px-6 py-12">
         <Link href="/lists" className="text-sm text-accent-ink">
           ← All lists
         </Link>
