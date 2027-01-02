@@ -11,6 +11,11 @@ import { isReactionType } from "../../../lib/reactions";
 import { createClient } from "../../../lib/supabase/server";
 import { isUuid } from "../../../lib/uuid";
 
+function revalidateReviewerRankings() {
+  revalidatePath("/");
+  revalidatePath("/reviewers");
+}
+
 export async function submitReview(formData: FormData) {
   const mediaId = String(formData.get("mediaId") ?? "");
   const slug = String(formData.get("slug") ?? "");
@@ -102,6 +107,7 @@ export async function submitReview(formData: FormData) {
   }
 
   revalidatePath(`/media/${slug}`);
+  revalidateReviewerRankings();
   redirect(`/media/${slug}?review=success`);
 }
 
@@ -277,6 +283,7 @@ export async function saveQuickLog(
   revalidatePath(path);
   revalidatePath("/dashboard");
   revalidatePath("/profile", "layout");
+  revalidateReviewerRankings();
   if (savedWithoutReadDateColumns && (readOn || readBefore)) {
     return {
       warning:
@@ -323,6 +330,7 @@ export async function deleteReview(formData: FormData) {
 
   revalidatePath(`/media/${slug}`);
   revalidatePath("/dashboard");
+  revalidateReviewerRankings();
 
   redirect(
     returnToDashboard

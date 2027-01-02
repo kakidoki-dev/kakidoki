@@ -4,6 +4,7 @@ import {
   CatalogSyncError,
   getMangaUpdatesCatalogPage,
 } from "../../../lib/catalog/mangaupdates";
+import { getGcdCatalogPage } from "../../../lib/catalog/gcd";
 import { createClient } from "../../../lib/supabase/server";
 
 const allowedTypes = new Set([
@@ -12,6 +13,7 @@ const allowedTypes = new Set([
   "manhwa",
   "manhua",
   "light_novel",
+  "comics",
 ]);
 
 export async function GET(request: Request) {
@@ -36,12 +38,15 @@ export async function GET(request: Request) {
   const showAdultContent = user ? await getShowAdultContent(supabase) : false;
 
   try {
-    const result = await getMangaUpdatesCatalogPage(
-      type,
-      page,
-      query,
-      showAdultContent
-    );
+    const result =
+      type === "comics"
+        ? await getGcdCatalogPage(query, page)
+        : await getMangaUpdatesCatalogPage(
+            type,
+            page,
+            query,
+            showAdultContent
+          );
 
     if (result.items.length === 0) {
       return NextResponse.json(result);
@@ -66,7 +71,7 @@ export async function GET(request: Request) {
       items: result.items.filter((item) => visibleIds.has(item.id)),
     });
   } catch (error) {
-    console.error("MangaUpdates catalog page load failed:", error);
+    console.error("Catalog page load failed:", error);
     return NextResponse.json(
       { error: "Could not load more stories right now." },
       { status: 502 }

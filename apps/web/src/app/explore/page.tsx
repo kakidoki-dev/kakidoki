@@ -23,6 +23,7 @@ import {
   getMangaUpdatesCatalogPage,
   type CatalogPageResult,
 } from "../../lib/catalog/mangaupdates";
+import { getGcdCatalogPage } from "../../lib/catalog/gcd";
 
 const mediaTypes = [
   { value: "all", label: "All" },
@@ -30,6 +31,7 @@ const mediaTypes = [
   { value: "manhwa", label: "Manhwa" },
   { value: "manhua", label: "Manhua" },
   { value: "light_novel", label: "Light Novels" },
+  { value: "comics", label: "Comics" },
 ];
 
 const statuses = [
@@ -341,7 +343,14 @@ async function ExploreResults({
 
   let catalogPage: CatalogPageResult | null = null;
 
-  if (usesMangaUpdates) {
+  if (selectedType === "comics" && !usesTags && selectedStatus === "all") {
+    try {
+      catalogPage = await getGcdCatalogPage(query, 1);
+    } catch (error) {
+      console.error("Comics could not be loaded:", error);
+      catalogPage = null;
+    }
+  } else if (usesMangaUpdates) {
     try {
       catalogPage = await getMangaUpdatesCatalogPage(
         selectedType,
@@ -405,6 +414,7 @@ async function ExploreResults({
         | "manhwa"
         | "manhua"
         | "light_novel"
+        | "comics"
     );
   }
 
@@ -503,7 +513,7 @@ async function ExploreResults({
           {catalogPage
             ? query
               ? "Best matches first"
-              : "Highest rated on MangaUpdates"
+              : "Catalog results"
             : "Showing up to 24 results"}
         </p>
       </div>

@@ -14,6 +14,7 @@ import {
   getMangaUpdatesHomeCatalog,
   type CatalogShelfItem,
 } from "../lib/catalog/mangaupdates";
+import { getGcdCatalogPage } from "../lib/catalog/gcd";
 import { getMediaStats } from "../lib/media-stats";
 
 type WeeklyTop10Item = {
@@ -379,6 +380,14 @@ async function HomeSpotlight() {
 
 async function CatalogShelves() {
   const { manga, manhwa, manhua, lightNovels } = await getHomePicks();
+  let comics: CatalogShelfItem[] = [];
+
+  try {
+    const result = await getGcdCatalogPage("", 1);
+    comics = pickRandomItems(result.items, shelfSize);
+  } catch (error) {
+    console.error("Home comics could not be loaded:", error);
+  }
 
   return (
     <>
@@ -404,6 +413,12 @@ async function CatalogShelves() {
         title="Light Novels"
         href="/explore?type=light_novel"
         items={lightNovels.slice(0, shelfSize)}
+      />
+
+      <MediaShelf
+        title="Comics"
+        href="/explore?type=comics"
+        items={comics}
       />
     </>
   );
