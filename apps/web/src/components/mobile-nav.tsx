@@ -29,7 +29,9 @@ const items: NavItem[] = [
 ];
 
 // Phones only. Wider screens have the same links in the header.
-export default function MobileNav() {
+// signedIn is undefined until the session has been checked, which leaves the
+// Log button's place empty. Visitors don't get the button.
+export default function MobileNav({ signedIn }: { signedIn?: boolean }) {
   const pathname = usePathname();
 
   return (
@@ -37,15 +39,17 @@ export default function MobileNav() {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-canvas/95 backdrop-blur md:hidden"
     >
-      <ul className="grid grid-cols-5">
+      <ul className={`grid ${signedIn === false ? "grid-cols-4" : "grid-cols-5"}`}>
         {items.map((item) => {
           if ("action" in item) {
+            if (signedIn === false) return null;
+
             return (
               <li
                 key={item.action}
                 className="flex h-14 items-center justify-center"
               >
-                <QuickLogControl variant="mobile" />
+                {signedIn && <QuickLogControl variant="mobile" />}
               </li>
             );
           }

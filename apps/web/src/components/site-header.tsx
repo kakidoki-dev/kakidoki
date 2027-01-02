@@ -10,6 +10,7 @@ import NotificationMenu from "./notification-menu";
 import SiteSidebar from "./site-sidebar";
 import ThemePicker from "./theme-picker";
 import QuickLogControl from "./quick-log-control";
+import { getMemberBadges } from "../lib/member-badges";
 import type { NotificationItem } from "../lib/notifications";
 
 export default function SiteHeader() {
@@ -40,8 +41,6 @@ export default function SiteHeader() {
         </div>
 
         <div className="flex items-center gap-1">
-          <QuickLogControl />
-
           <Dropdown className="relative md:hidden">
             <summary
               aria-label="Open theme menu"
@@ -145,10 +144,16 @@ async function AccountMenu() {
     "Account";
   const notifications = (notificationsResult.data ?? []) as NotificationItem[];
 
+  const badges = await getMemberBadges();
+
   return (
     <div className="flex items-center gap-2 sm:gap-4">
+      <QuickLogControl />
       <NotificationMenu
-        items={notifications}
+        items={notifications.map((item) => ({
+          ...item,
+          badges: badges.get(item.username),
+        }))}
         ownUsername={profile?.username ?? ""}
         unreadCount={
           unreadResult.error ? 0 : Number(unreadResult.data ?? 0)

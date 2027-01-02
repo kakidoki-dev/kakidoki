@@ -7,6 +7,7 @@ import "./globals.css";
 import { Suspense } from "react";
 import MobileNav from "@/components/mobile-nav";
 import NavigationProgress from "@/components/navigation-progress";
+import { getCurrentUser } from "@/lib/supabase/current-user";
 
 const manrope = Manrope({
   variable: "--font-manrope",
@@ -32,6 +33,10 @@ export const metadata: Metadata = {
   description:
     "Discover stories, track your reading journey, and connect with the community.",
 };
+
+async function AccountMobileNav() {
+  return <MobileNav signedIn={Boolean(await getCurrentUser())} />;
+}
 
 export default function RootLayout({
   children,
@@ -63,7 +68,9 @@ export default function RootLayout({
             </a>. Cover artwork belongs to its respective rights holders.
           </p>
         </footer>
-        <MobileNav />
+        <Suspense fallback={<MobileNav />}>
+          <AccountMobileNav />
+        </Suspense>
       </body>
     </html>
   );

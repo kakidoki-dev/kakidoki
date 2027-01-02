@@ -93,6 +93,35 @@ export async function setPostMute(formData: FormData) {
   revalidatePath("/notifications");
 }
 
+export async function setMemberRole(formData: FormData) {
+  const profileId = String(formData.get("profileId") ?? "");
+  const username = String(formData.get("username") ?? "");
+  if (!isUuid(profileId) || !/^\w{3,24}$/.test(username)) redirect("/");
+
+  const path = `/profile/${username}`;
+  const { supabase } = await signedIn(path);
+  const give = formData.get("give") === "true";
+  // The database checks who may do this: moderators verify writers, and only
+  // admins choose moderators.
+  const { error } =
+    formData.get("role") === "mod"
+      ? await supabase.rpc("set_moderator", {
+          p_user_id: profileId,
+          p_moderator: give,
+        })
+      : await supabase.rpc("set_writer_badge", {
+          p_user_id: profileId,
+          p_writer: give,
+        });
+
+  if (error) {
+    console.error("Changing a role failed:", error.message);
+    fail(path, "Unable to change that role. Please try again.");
+  }
+
+  revalidatePath(path);
+}
+
 export async function setFollow(formData: FormData) {
   const profileId = String(formData.get("profileId") ?? "");
   const username = String(formData.get("username") ?? "");

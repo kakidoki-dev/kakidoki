@@ -9,6 +9,7 @@ import {
   type NotificationItem,
 } from "../lib/notifications";
 import Avatar from "./avatar";
+import Badges from "./badges";
 import Dropdown from "./dropdown";
 
 export default function NotificationMenu({
@@ -141,7 +142,8 @@ export default function NotificationMenu({
                       />
                       <span className="min-w-0 flex-1 text-xs leading-4 sm:text-sm sm:leading-5">
                         {isUnread && <span className="sr-only">New: </span>}
-                        <span className="font-semibold">{name}</span>
+                        <span className="font-semibold">{name}</span>{" "}
+                        <Badges badges={item.badges} />
                         {others > 0 &&
                           ` and ${others} ${others === 1 ? "other" : "others"}`}{" "}
                         {text}

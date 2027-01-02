@@ -4,9 +4,12 @@ import Form from "next/form";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { FoundStory } from "../lib/search";
+import type { Badge } from "../lib/member-badges";
 import Avatar from "./avatar";
+import Badges from "./badges";
 
 type SearchUser = {
+  badges?: Badge[];
   username: string;
   display_name: string | null;
   avatar_url: string | null;
@@ -199,8 +202,11 @@ export default function HeaderSearch() {
                         className="h-8 w-8"
                       />
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold">
-                          {user.display_name || user.username}
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate text-sm font-semibold">
+                            {user.display_name || user.username}
+                          </span>
+                          <Badges badges={user.badges} />
                         </span>
                         <span className="block truncate text-xs text-ink-muted">
                           @{user.username}

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import Avatar from "../../../components/avatar";
+import UserBadges from "../../../components/user-badges";
 import BlockButton from "../../../components/block-button";
 import FollowButton from "../../../components/follow-button";
 import FormSubmitButton from "../../../components/form-submit-button";
@@ -20,6 +21,8 @@ import {
 } from "../../../lib/profile-stats";
 import { noReactions, reactionOptions } from "../../../lib/reactions";
 import { getCurrentUser } from "../../../lib/supabase/current-user";
+import RoleButton from "../../../components/role-button";
+import { getMemberBadges } from "../../../lib/member-badges";
 import { createClient } from "../../../lib/supabase/server";
 
 type PublicProfilePageProps = {
@@ -122,6 +125,8 @@ export default async function PublicProfilePage({
     reviewsResult,
     reactionsResult,
     followResult,
+    viewerModerator,
+    memberBadges,
   ] = await Promise.all([
       supabase.rpc("profile_reading", { p_user_id: profile.id }),
       supabase
@@ -144,6 +149,14 @@ export default async function PublicProfilePage({
         ? supabase.rpc("profile_reactions", { p_user_id: profile.id })
         : { data: null, error: null },
       supabase.rpc("follow_summary", { p_user_id: profile.id }),
+      user && !isOwnProfile
+        ? supabase
+            .from("review_moderators")
+            .select("is_admin")
+            .eq("user_id", user.id)
+            .maybeSingle()
+        : { data: null },
+      getMemberBadges(),
     ]);
 
   for (const { error } of [
@@ -190,6 +203,7 @@ export default async function PublicProfilePage({
   );
 
   const displayName = profile.display_name || profile.username;
+  const theirBadges = memberBadges.get(profile.username) ?? [];
   const banner = favorites.find((media) => media.cover_url)?.cover_url;
   const taste = reading && tasteSummary(reading);
   const averageRating =
@@ -275,7 +289,14 @@ export default async function PublicProfilePage({
             className="h-28 w-28 text-5xl ring-4 sm:h-32 sm:w-32 ring-canvas"
           />
           <div className="min-w-0 max-w-full flex-1 pb-1">
-            <h1 className="break-words text-3xl sm:text-4xl font-bold">{displayName}</h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="min-w-0 break-words text-3xl font-bold sm:text-4xl">
+                {displayName}
+              </h1>
+              <span className="flex gap-1.5">
+                <UserBadges username={profile.username} />
+              </span>
+            </div>
             <p className="mt-1 text-sm text-ink-soft">
               @{profile.username} · Member since{" "}
               {formatDate(profile.created_at, { month: "long", year: "numeric" })}
@@ -313,7 +334,7 @@ export default async function PublicProfilePage({
             </Link>
           )}
           {!isOwnProfile && (
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               {follows && block !== "blocked_me" && (
                 <FollowButton
                   profileId={profile.id}
@@ -330,6 +351,23 @@ export default async function PublicProfilePage({
                   isBlocked={false}
                 />
               )}
+              {viewerModerator.data && (
+                <RoleButton
+                  role="writer"
+                  profileId={profile.id}
+                  username={profile.username}
+                  hasRole={theirBadges.includes("writer")}
+                />
+              )}
+              {viewerModerator.data?.is_admin &&
+                !theirBadges.includes("admin") && (
+                  <RoleButton
+                    role="mod"
+                    profileId={profile.id}
+                    username={profile.username}
+                    hasRole={theirBadges.includes("mod")}
+                  />
+                )}
             </div>
           )}
         </header>

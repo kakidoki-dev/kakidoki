@@ -85,6 +85,7 @@ export async function register(formData: FormData) {
   }
 
   if (data.session) {
+    revalidatePath("/", "layout");
     redirect(safeRedirectPath(String(formData.get("next") ?? "")));
   }
 
@@ -178,6 +179,8 @@ export async function login(formData: FormData) {
     redirect(`/login?${params.toString()}`);
   }
 
+  // The phone navigation shows different buttons once signed in.
+  revalidatePath("/", "layout");
   redirect(safeRedirectPath(next));
 }
 
@@ -186,6 +189,7 @@ export async function logout() {
 
   await supabase.auth.signOut();
 
+  revalidatePath("/", "layout");
   redirect("/login");
 }
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Avatar from "../../../../components/avatar";
+import UserBadges from "../../../../components/user-badges";
 import FollowButton from "../../../../components/follow-button";
 import SiteHeader from "../../../../components/site-header";
 import { getCurrentUser } from "../../../../lib/supabase/current-user";
@@ -88,7 +89,8 @@ export default async function FollowsPage({
           ← Back to profile
         </Link>
         <h1 className="mt-6 break-words text-3xl font-bold">
-          {profile.display_name || profile.username}
+          {profile.display_name || profile.username}{" "}
+          <UserBadges username={profile.username} />
         </h1>
         <nav className="mt-6 flex gap-6 border-b border-ink/10">
           <Link
@@ -120,8 +122,11 @@ export default async function FollowsPage({
                   >
                     <Avatar name={name} url={person.avatar_url} />
                     <span className="min-w-0">
-                      <span className="block truncate font-semibold group-hover:text-accent-ink">
-                        {name}
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate font-semibold group-hover:text-accent-ink">
+                          {name}
+                        </span>
+                        <UserBadges username={person.username} />
                       </span>
                       <span className="block text-sm text-ink-muted">
                         @{person.username}

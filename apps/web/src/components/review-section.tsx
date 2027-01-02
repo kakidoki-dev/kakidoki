@@ -11,6 +11,7 @@ import {
 import { loadPostExtras } from "../lib/social";
 import { noReactions, summarizeReactions } from "../lib/reactions";
 import PostReplies from "./post-replies";
+import UserBadges from "./user-badges";
 import ReviewReactionPicker from "./review-reaction-picker";
 import {
   ReviewSpoilerProvider,
@@ -351,8 +352,11 @@ export default async function ReviewSection({
       )}
 
       <div className="min-w-0">
-        <p className="truncate font-semibold text-ink transition group-hover:text-accent-ink">
-          {reviewerName}
+        <p className="flex items-center gap-1.5">
+          <span className="truncate font-semibold text-ink transition group-hover:text-accent-ink">
+            {reviewerName}
+          </span>
+          <UserBadges username={reviewer.username} />
         </p>
 
         <p className="truncate text-xs text-ink-faint">

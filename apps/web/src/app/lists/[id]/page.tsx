@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Avatar from "../../../components/avatar";
+import UserBadges from "../../../components/user-badges";
 import CopyListShareLink from "../../../components/copy-list-share-link";
 import FormSubmitButton from "../../../components/form-submit-button";
 import ReportButton from "../../../components/report-button";
@@ -82,6 +83,7 @@ export default async function ListPage({ params, searchParams }: ListPageProps) 
             >
               <Avatar name={owner} url={list.avatar_url} className="h-8 w-8" />
               {owner}
+              <UserBadges username={list.username} />
             </Link>
             <span>
               {list.stories} {Number(list.stories) === 1 ? "story" : "stories"}

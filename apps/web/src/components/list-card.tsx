@@ -5,6 +5,7 @@ import type {
   ListVisibility,
 } from "../lib/reader-lists";
 import Avatar from "./avatar";
+import UserBadges from "./user-badges";
 
 export type ListCardData = {
   id: string;
@@ -70,6 +71,7 @@ export default function ListCard({
           >
             <Avatar name={owner} url={list.avatar_url} className="h-6 w-6 text-xs" />
             <span className="truncate">{owner}</span>
+            <UserBadges username={list.username} />
           </Link>
         )}
         <span>
