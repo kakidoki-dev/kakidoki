@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getMemberBadges } from "../../../../lib/member-badges";
 import { searchReaders } from "../../../../lib/search";
 import { createClient } from "../../../../lib/supabase/server";
 
@@ -21,7 +22,10 @@ export async function GET(request: Request) {
   }
 
   try {
-    const readers = await searchReaders(supabase, query, 11);
+    const [readers, badges] = await Promise.all([
+      searchReaders(supabase, query, 11),
+      getMemberBadges(),
+    ]);
 
     return NextResponse.json({
       users: readers
@@ -31,6 +35,7 @@ export async function GET(request: Request) {
           username,
           display_name,
           avatar_url,
+          badges: badges.get(username),
         })),
     });
   } catch (error) {

@@ -1,4 +1,8 @@
+import type { Badge } from "./member-badges";
+
 export type NotificationItem = {
+  // Added by the site header for the menu, which runs in the browser.
+  badges?: Badge[];
   kind: "reaction" | "reply" | "list_like" | "follow";
   review_id: string | null;
   comment_id: string | null;

@@ -41,9 +41,9 @@ export default async function AddToList({
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
         {lists.length > 0 && (
-          <form action={addToList} className="flex items-center gap-3">
+          <form action={addToList} className="flex min-w-0 items-center gap-3">
             <input type="hidden" name="mediaId" value={mediaId} />
             <input type="hidden" name="slug" value={slug} />
             <select
@@ -51,7 +51,7 @@ export default async function AddToList({
               required
               defaultValue=""
               aria-label="Choose a list"
-              className="max-w-60 rounded-lg border border-ink/10 bg-raised p-2 text-sm"
+              className="min-w-0 max-w-60 rounded-lg border border-ink/10 bg-raised p-2 text-sm"
             >
               <option value="" disabled>
                 Choose a list

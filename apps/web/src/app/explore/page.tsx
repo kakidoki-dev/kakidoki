@@ -8,6 +8,7 @@ import { createClient } from "../../lib/supabase/server";
 import SiteHeader from "../../components/site-header";
 import StarRating from "../../components/star-rating";
 import Avatar from "../../components/avatar";
+import UserBadges from "../../components/user-badges";
 import FormSubmitButton from "../../components/form-submit-button";
 import { SearchIcon } from "../../components/header-search";
 import { GridSkeleton, LoadingLabel } from "../../components/skeletons";
@@ -492,8 +493,11 @@ async function ExploreResults({
                       className="h-11 w-11"
                     />
                     <span className="min-w-0">
-                      <span className="block truncate font-semibold">
-                        {person.display_name || person.username}
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate font-semibold">
+                          {person.display_name || person.username}
+                        </span>
+                        <UserBadges username={person.username} />
                       </span>
                       <span className="block truncate text-sm text-ink-muted">
                         @{person.username}

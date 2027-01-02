@@ -4,6 +4,7 @@ import { createClient } from "../lib/supabase/server";
 import { getShowAdultContent } from "../lib/adult-content";
 import { getHomeShelfData } from "../lib/home-shelf-data";
 import Avatar from "./avatar";
+import UserBadges from "./user-badges";
 import HomeStoryActions from "./home-story-actions";
 
 type Follow = {
@@ -228,6 +229,7 @@ export default async function HomeMutualReviews() {
                         className="h-6 w-6"
                       />
                       <span className="truncate">{name}</span>
+                      <UserBadges username={profile.username} />
                     </Link>
                     <span className="ml-auto shrink-0 text-xs text-accent-ink">
                       ★ {Number(review.rating).toFixed(1)}

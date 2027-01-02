@@ -4,6 +4,7 @@ import type { PostTarget, Reply } from "../lib/social";
 import FormSubmitButton from "./form-submit-button";
 import MuteButton from "./mute-button";
 import ReportButton from "./report-button";
+import UserBadges from "./user-badges";
 
 // Folded by default: replies to a spoiler review can hold spoilers too.
 export default function PostReplies({
@@ -50,12 +51,15 @@ export default function PostReplies({
             <li key={reply.id} className="text-sm">
               <p className="text-xs text-ink-faint">
                 {reply.author ? (
-                  <Link
-                    href={`/profile/${reply.author.username}`}
-                    className="font-semibold text-ink hover:text-accent-ink"
-                  >
-                    {reply.author.display_name || reply.author.username}
-                  </Link>
+                  <>
+                    <Link
+                      href={`/profile/${reply.author.username}`}
+                      className="font-semibold text-ink hover:text-accent-ink"
+                    >
+                      {reply.author.display_name || reply.author.username}
+                    </Link>{" "}
+                    <UserBadges username={reply.author.username} />
+                  </>
                 ) : (
                   "KakiDoki reader"
                 )}{" "}

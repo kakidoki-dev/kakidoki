@@ -6,6 +6,7 @@ import FollowButton from "../../components/follow-button";
 import MarkRead from "../../components/mark-read";
 import MuteButton from "../../components/mute-button";
 import SiteHeader from "../../components/site-header";
+import UserBadges from "../../components/user-badges";
 import { getCurrentUser } from "../../lib/supabase/current-user";
 import { createClient } from "../../lib/supabase/server";
 import {
@@ -66,7 +67,8 @@ export default async function NotificationsPage() {
                       className="break-words hover:text-accent-ink"
                     >
                       {item.unread && <span className="sr-only">New: </span>}
-                      <span className="font-semibold">{name}</span>
+                      <span className="font-semibold">{name}</span>{" "}
+                      <UserBadges username={item.username} />
                       {others > 0 &&
                         ` and ${others} ${others === 1 ? "other" : "others"}`}{" "}
                       {text}

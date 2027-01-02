@@ -503,33 +503,35 @@ export default function HomeStoryActions({
           >
             Show your activity
           </button>
-          <div role="none">
-            <QuickLogControl
-              variant="story"
-              initialStory={{
-                ...story,
-                also_known_as: null,
-                liked,
-                review: {
-                  rating: rating ?? 0,
-                  review_text: reviewText,
-                  read_before: false,
-                  read_on: null,
-                },
-              }}
-              onSaved={(nextRating, nextReviewText) => {
-                setRating(nextRating);
-                setReviewText(nextReviewText);
-                setLibraryStatus("completed");
-              }}
-              onLiked={updateLiked}
-              onDialogOpen={() => setQuickLogOpen(true)}
-              onDialogClose={() => {
-                setQuickLogOpen(false);
-                setMenuOpen(false);
-              }}
-            />
-          </div>
+          {signedIn && (
+            <div role="none">
+              <QuickLogControl
+                variant="story"
+                initialStory={{
+                  ...story,
+                  also_known_as: null,
+                  liked,
+                  review: {
+                    rating: rating ?? 0,
+                    review_text: reviewText,
+                    read_before: false,
+                    read_on: null,
+                  },
+                }}
+                onSaved={(nextRating, nextReviewText) => {
+                  setRating(nextRating);
+                  setReviewText(nextReviewText);
+                  setLibraryStatus("completed");
+                }}
+                onLiked={updateLiked}
+                onDialogOpen={() => setQuickLogOpen(true)}
+                onDialogClose={() => {
+                  setQuickLogOpen(false);
+                  setMenuOpen(false);
+                }}
+              />
+            </div>
+          )}
           {signedIn ? (
             <button
               type="button"

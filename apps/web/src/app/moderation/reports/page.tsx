@@ -2,6 +2,7 @@ import Link from "next/link";
 import FormSubmitButton from "../../../components/form-submit-button";
 import { redirect } from "next/navigation";
 import SiteHeader from "../../../components/site-header";
+import UserBadges from "../../../components/user-badges";
 import { getCurrentUser } from "../../../lib/supabase/current-user";
 import { createClient } from "../../../lib/supabase/server";
 import { reportReasons } from "../../../lib/reports";
@@ -149,6 +150,7 @@ export default async function ModerationReportsPage({
                   >
                     {report.display_name || report.username}
                   </Link>{" "}
+                  <UserBadges username={report.username} />{" "}
                   · {Number(report.reports)}{" "}
                   {Number(report.reports) === 1 ? "report" : "reports"} since{" "}
                   {new Date(report.first_reported_at).toLocaleDateString()}

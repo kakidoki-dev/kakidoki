@@ -9,6 +9,7 @@ import { loadMyReports, loadPostExtras } from "../lib/social";
 import { noReactions, summarizeReactions } from "../lib/reactions";
 import FormSubmitButton from "./form-submit-button";
 import PostReplies from "./post-replies";
+import UserBadges from "./user-badges";
 import ReportButton from "./report-button";
 import ReviewReactionPicker from "./review-reaction-picker";
 import CommentUpvoteButton from "./comment-upvote-button";
@@ -245,12 +246,15 @@ async function ReaderDiscussion({
                     >
                       <div className="flex items-center justify-between gap-3 text-xs text-ink-faint">
                         {author ? (
-                          <Link
-                            href={`/profile/${author.username}`}
-                            className="font-semibold text-ink hover:text-accent-ink"
-                          >
-                            {author.display_name || author.username}
-                          </Link>
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <Link
+                              href={`/profile/${author.username}`}
+                              className="truncate font-semibold text-ink hover:text-accent-ink"
+                            >
+                              {author.display_name || author.username}
+                            </Link>
+                            <UserBadges username={author.username} />
+                          </span>
                         ) : (
                           <span>KakiDoki reader</span>
                         )}
