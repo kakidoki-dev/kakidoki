@@ -10,10 +10,6 @@ export default async function UserBadges({
   large?: boolean;
 }) {
   return (
-    <Badges
-      username={username}
-      badges={(await getMemberBadges()).get(username)}
-      large={large}
-    />
+    <Badges badges={(await getMemberBadges()).get(username)} large={large} />
   );
 }

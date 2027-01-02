@@ -206,7 +206,7 @@ export default function HeaderSearch() {
                           <span className="truncate text-sm font-semibold">
                             {user.display_name || user.username}
                           </span>
-                          <Badges username={user.username} badges={user.badges} />
+                          <Badges badges={user.badges} />
                         </span>
                         <span className="block truncate text-xs text-ink-muted">
                           @{user.username}
