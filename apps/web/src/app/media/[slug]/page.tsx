@@ -12,6 +12,7 @@ import CountView from "../../../components/count-view";
 import StoryStats from "../../../components/story-stats";
 import MediaTags from "../../../components/media-tags";
 import ChapterDiscussion from "../../../components/chapter-discussion";
+import { commentPage, commentSort } from "../../../lib/comment-upvotes";
 
 
 type MediaPageProps = {
@@ -22,6 +23,8 @@ type MediaPageProps = {
     library?: string;
     review?: string;
     tags?: string;
+    commentSort?: string;
+    commentPage?: string;
   }>;
 };
 
@@ -132,7 +135,7 @@ export default async function MediaPage({
   searchParams,
 }: MediaPageProps) {
   const { slug } = await params;
-  const { editReview, error: actionError, library, review, tags } =
+  const { editReview, error: actionError, library, review, tags, commentSort: sort, commentPage: page } =
     await searchParams;
   const message: Message | undefined = actionError
     ? { ok: false, text: actionError }
@@ -256,7 +259,7 @@ export default async function MediaPage({
         <MediaTags mediaId={media.id} slug={media.slug} />
         <ReadingLogSection mediaId={media.id} slug={media.slug} />
         <AddToList mediaId={media.id} slug={media.slug} />
-        <ChapterDiscussion mediaId={media.id} slug={media.slug} />
+        <ChapterDiscussion mediaId={media.id} slug={media.slug} sort={commentSort(sort)} page={commentPage(page)} />
         <ReviewSection
           mediaId={media.id}
           slug={media.slug}

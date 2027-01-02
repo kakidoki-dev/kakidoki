@@ -11,13 +11,24 @@ import FormSubmitButton from "./form-submit-button";
 import PostReplies from "./post-replies";
 import ReportButton from "./report-button";
 import ReviewReactionPicker from "./review-reaction-picker";
+import CommentUpvoteButton from "./comment-upvote-button";
+import { COMMENTS_PER_PAGE, discussionHref, type CommentSort } from "../lib/comment-upvotes";
 
-type Props = { mediaId: string; slug: string };
+type Props = { mediaId: string; slug: string; sort?: CommentSort; page?: number };
+type DiscussionComment = {
+  id: string;
+  user_id: string;
+  chapter: number;
+  body: string;
+  created_at: string;
+  upvotes: number;
+  upvoted_by_me: boolean;
+};
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
 
-export default async function ChapterDiscussion({ mediaId, slug }: Props) {
+export default async function ChapterDiscussion({ mediaId, slug, sort = "newest", page = 1 }: Props) {
   const [supabase, user] = await Promise.all([createClient(), getCurrentUser()]);
   const { data, error } = await supabase.rpc("chapter_comment_counts", {
     p_media_id: mediaId,
@@ -50,6 +61,8 @@ export default async function ChapterDiscussion({ mediaId, slug }: Props) {
           slug={slug}
           userId={user.id}
           chapters={chapters}
+          sort={sort}
+          page={page}
         />
       ) : (
         <p className="mt-4 text-sm text-ink-soft">
@@ -71,12 +84,14 @@ async function ReaderDiscussion({
   slug,
   userId,
   chapters,
+  sort = "newest",
+  page = 1,
 }: Props & {
   userId: string;
   chapters: { chapter: number; comments: number }[];
 }) {
   const supabase = await createClient();
-  const [{ data: log }, { data: comments }, { data: moderator }] =
+  const [{ data: log }, { data: comments, error: commentsError }, { data: moderator }] =
     await Promise.all([
       supabase
         .from("reading_logs")
@@ -85,13 +100,11 @@ async function ReaderDiscussion({
         .eq("media_id", mediaId)
         .maybeSingle(),
       // Row level security leaves out every chapter past this reader's progress.
-      supabase
-        .from("chapter_comments")
-        .select("id, user_id, chapter, body, created_at")
-        .eq("media_id", mediaId)
-        .order("chapter", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(100),
+      supabase.rpc("chapter_discussion_comments", {
+        p_media_id: mediaId,
+        p_sort: sort,
+        p_offset: (page - 1) * COMMENTS_PER_PAGE,
+      }),
       supabase
         .from("review_moderators")
         .select("user_id")
@@ -99,7 +112,13 @@ async function ReaderDiscussion({
         .maybeSingle(),
     ]);
 
-  const visible = comments ?? [];
+  if (commentsError) {
+    console.error("Could not load chapter comments:", commentsError.code);
+    return <p role="alert" className="mt-4 text-sm text-danger">Comments could not be loaded. Please try again.</p>;
+  }
+  const rows = (comments ?? []) as DiscussionComment[];
+  const hasMore = rows.length > COMMENTS_PER_PAGE && page < 1000;
+  const visible = rows.slice(0, COMMENTS_PER_PAGE);
   const authorIds = [...new Set(visible.map((comment) => comment.user_id))];
   const commentIds = visible.map((comment) => comment.id as string);
   const [
@@ -191,6 +210,20 @@ async function ReaderDiscussion({
         </p>
       )}
 
+      <nav aria-label="Comment order" className="mt-6 flex flex-wrap items-center gap-2 text-sm">
+        <span className="mr-1 text-ink-muted">Within each chapter:</span>
+        {([ ["newest", "Newest"], ["top", "Most upvoted"] ] as const).map(([value, label]) => (
+          <Link
+            key={value}
+            href={discussionHref(slug, value)}
+            aria-current={sort === value ? "page" : undefined}
+            className={`rounded-full border px-3 py-1.5 ${sort === value ? "border-accent bg-accent/15 text-accent-ink" : "border-ink/10 text-ink-soft hover:border-ink/30"}`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+
       <div className="mt-6 space-y-6">
         {visibleChapters.map((chapter) => (
           <div key={chapter}>
@@ -226,6 +259,14 @@ async function ReaderDiscussion({
                       <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-ink-soft">
                         {comment.body}
                       </p>
+                      <CommentUpvoteButton
+                        commentId={comment.id}
+                        mediaId={mediaId}
+                        slug={slug}
+                        upvotes={Number(comment.upvotes)}
+                        upvotedByMe={comment.upvoted_by_me}
+                        isOwn={comment.user_id === userId}
+                      />
                       {!reactionsError && (
                         <ReviewReactionPicker
                           target="comment"
@@ -286,10 +327,21 @@ async function ReaderDiscussion({
         ))}
         {visible.length === 0 && lockedTotal === 0 && (
           <p className="text-sm text-ink-faint">
-            No comments yet. Start the conversation.
+            {page > 1 ? "No comments on this page. Go back to see earlier results." : "No comments yet. Start the conversation."}
           </p>
         )}
       </div>
+      {(page > 1 || hasMore) && (
+        <nav aria-label="Comment pages" className="mt-5 flex items-center justify-between gap-3 text-sm">
+          {page > 1 ? (
+            <Link href={discussionHref(slug, sort, page - 1)} className="text-accent-ink hover:underline">Previous comments</Link>
+          ) : <span />}
+          <span className="text-ink-muted">Page {page}</span>
+          {hasMore ? (
+            <Link href={discussionHref(slug, sort, page + 1)} className="text-accent-ink hover:underline">More comments</Link>
+          ) : <span />}
+        </nav>
+      )}
     </>
   );
 }

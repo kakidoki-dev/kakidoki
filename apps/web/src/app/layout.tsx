@@ -56,6 +56,12 @@ export default function RootLayout({
           <Link href="/terms" className="hover:text-ink hover:underline">
             Terms and Conditions
           </Link>
+          <p className="mt-2">
+            Comic catalog data from the{" "}
+            <a href="https://www.comics.org/" className="hover:text-ink hover:underline">
+              Grand Comics Database
+            </a>. Cover artwork belongs to its respective rights holders.
+          </p>
         </footer>
         <MobileNav />
       </body>
