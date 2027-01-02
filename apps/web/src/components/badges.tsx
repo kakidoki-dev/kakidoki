@@ -1,13 +1,6 @@
 import type { Badge } from "../lib/member-badges";
 
 const styles = {
-  admin: {
-    label: "Admin",
-    title: "KakiDoki admin",
-    className: "border-accent bg-accent text-black",
-    // A crown.
-    path: "M4 18h16M4 14 3 6l5 4 4-6 4 6 5-4-1 8H4Z",
-  },
   mod: {
     label: "Mod",
     title: "KakiDoki moderator",
@@ -24,8 +17,16 @@ const styles = {
   },
 };
 
-export default function Badges({ badges }: { badges?: Badge[] }) {
+export default function Badges({
+  badges,
+  large = false,
+}: {
+  badges?: Badge[];
+  large?: boolean;
+}) {
   return badges?.map((badge) => {
+    if (badge === "admin") return <AdminBadge key={badge} large={large} />;
+
     const { label, title, className, path } = styles[badge];
 
     return (
@@ -50,4 +51,33 @@ export default function Badges({ badges }: { badges?: Badge[] }) {
       </span>
     );
   });
+}
+
+// Keeps its own royal colors in every theme (see .admin-badge).
+function AdminBadge({ large }: { large: boolean }) {
+  return (
+    <span
+      title="KakiDoki admin"
+      className={`admin-badge inline-flex shrink-0 items-center rounded-full align-middle font-display font-bold leading-none ${
+        large ? "gap-1.5 px-3 py-1.5 text-sm" : "gap-1 px-2 py-[3px] text-[11px]"
+      }`}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 20"
+        className={large ? "h-4 w-5" : "h-3 w-3.5"}
+      >
+        <path
+          fill="#F7D57E"
+          d="M3.6 15 1.8 5.600l5.6 3.900L12 2.400l4.6 7.1 5.6-3.900L20.4 15H3.600Z"
+        />
+        <rect x="3.6" y="16.2" width="16.8" height="2.6" rx="1" fill="#D99A2B" />
+        <circle cx="12" cy="2.3" r="1.7" fill="#FFF3CF" />
+        <circle cx="1.9" cy="5.2" r="1.5" fill="#FFF3CF" />
+        <circle cx="22.1" cy="5.2" r="1.5" fill="#FFF3CF" />
+        <path fill="#D6336C" d="m12 9.4 1.7 2.2-1.7 2.2-1.7-2.2 1.7-2.200Z" />
+      </svg>
+      <span className="admin-badge-text">Admin</span>
+    </span>
+  );
 }

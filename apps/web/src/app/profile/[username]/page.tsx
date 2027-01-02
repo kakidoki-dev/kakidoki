@@ -294,7 +294,7 @@ export default async function PublicProfilePage({
                 {displayName}
               </h1>
               <span className="flex gap-1.5">
-                <UserBadges username={profile.username} />
+                <UserBadges username={profile.username} large />
               </span>
             </div>
             <p className="mt-1 text-sm text-ink-soft">
