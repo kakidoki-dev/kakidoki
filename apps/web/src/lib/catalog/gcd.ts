@@ -66,7 +66,7 @@ const syncGcdPage = unstable_cache(
       external_id: String(item.id),
       release_year: item.year_began || null,
       cover_url: null,
-      content_rating: "adult",
+      content_rating: "general",
     }));
 
     const admin = createAdminClient(supabaseUrl, secretKey, {
@@ -83,12 +83,23 @@ const syncGcdPage = unstable_cache(
 
     if (error) throw new Error(error.message);
 
+    const { error: ratingError } = await admin
+      .from("media")
+      .update({ content_rating: "general" })
+      .eq("external_source", "gcd")
+      .in(
+        "external_id",
+        rows.map((row) => row.external_id)
+      );
+
+    if (ratingError) throw new Error(ratingError.message);
+
     return {
       ids: rows.map((row) => row.external_id),
       hasMore: Boolean(data.next),
     };
   },
-  ["gcd-comics-v1"],
+  ["gcd-comics-v2"],
   { revalidate: 86400 }
 );
 
