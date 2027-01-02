@@ -1,4 +1,9 @@
 import Link from "next/link";
+import type {
+  ListDisplayMode,
+  ListSortOrder,
+  ListVisibility,
+} from "../lib/reader-lists";
 import Avatar from "./avatar";
 
 export type ListCardData = {
@@ -7,6 +12,11 @@ export type ListCardData = {
   title: string;
   description: string | null;
   is_public: boolean;
+  visibility: ListVisibility;
+  is_ranked: boolean;
+  display_mode: ListDisplayMode;
+  sort_order: ListSortOrder;
+  share_token: string | null;
   username: string;
   display_name: string | null;
   avatar_url: string | null;
@@ -66,9 +76,16 @@ export default function ListCard({
           {list.stories} {Number(list.stories) === 1 ? "story" : "stories"}
         </span>
         <span aria-label={`${list.likes} likes`}>♥ {list.likes}</span>
-        {!list.is_public && (
+        {!list.is_public &&
+          list.visibility !== "unlisted" &&
+          list.visibility !== "following" && (
           <span className="rounded-full border border-ink/20 px-2 text-xs">
             Private
+          </span>
+        )}
+        {(list.visibility === "unlisted" || list.visibility === "following") && (
+          <span className="rounded-full border border-ink/20 px-2 text-xs">
+            Link access
           </span>
         )}
       </div>
