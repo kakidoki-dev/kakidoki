@@ -1,5 +1,8 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+For comics catalog setup and production deployment, see
+[GCD comics: access, import and rollout](docs/gcd-production.md).
+
 ## Getting Started
 
 First, run the development server:

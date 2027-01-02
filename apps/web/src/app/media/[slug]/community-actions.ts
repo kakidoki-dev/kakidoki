@@ -8,6 +8,48 @@ import {
 } from "../../../lib/blocked-language";
 import { createClient } from "../../../lib/supabase/server";
 import { cleanTags } from "../../../lib/tags";
+import { isUuid } from "../../../lib/uuid";
+
+// Set the intended state rather than toggle: retries cannot undo a saved vote.
+export async function setCommentUpvote(
+  commentId: string,
+  mediaId: string,
+  slug: string,
+  upvoted: boolean
+): Promise<{ error?: string }> {
+  if (!isUuid(commentId) || !isUuid(mediaId) ||
+    !/^[a-zA-Z0-9-]+$/.test(slug) || typeof upvoted !== "boolean") {
+    return { error: "Invalid comment. Refresh the page and try again." };
+  }
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Please log in again to vote." };
+
+  const [{ data: comment, error: commentError }, { data: media, error: mediaError }] = await Promise.all([
+    supabase.from("chapter_comments").select("id, user_id")
+      .eq("id", commentId).eq("media_id", mediaId).maybeSingle(),
+    supabase.from("media").select("slug").eq("id", mediaId).eq("slug", slug).maybeSingle(),
+  ]);
+  if (commentError || mediaError || !comment || !media) {
+    return { error: "This comment is no longer available to you. Refresh the page." };
+  }
+  if (comment.user_id === user.id) return { error: "You can’t upvote your own comment." };
+
+  // RLS repeats the visibility and ownership checks, including direct API writes.
+  const { error } = upvoted
+    ? await supabase.from("chapter_comment_upvotes")
+        .upsert({ comment_id: commentId, user_id: user.id }, {
+          onConflict: "comment_id,user_id", ignoreDuplicates: true,
+        })
+    : await supabase.from("chapter_comment_upvotes").delete()
+        .eq("comment_id", commentId).eq("user_id", user.id);
+  if (error) {
+    console.error("Saving a comment upvote failed:", error.code);
+    return { error: "Your vote wasn’t saved. Please try again." };
+  }
+  revalidatePath(`/media/${media.slug}`);
+  return {};
+}
 
 async function openStory(formData: FormData) {
   const mediaId = String(formData.get("mediaId") ?? "");
