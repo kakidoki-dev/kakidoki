@@ -214,6 +214,67 @@ button {
   }
 }
 
+/* Royal plum with a gold rim, the same in every theme. */
+.royal-badge {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(135deg, #2A1046, #57207C 55%, #341257) padding-box,
+    linear-gradient(135deg, #FFF0BF, #D99A2B 35%, #FFE08A 60%, #A86C14) border-box;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 0 8px rgb(217 154 43 / 0.35);
+}
+
+.royal-badge-text {
+  letter-spacing: 0.04em;
+  background: linear-gradient(180deg, #FFF6DA, #F3C558);
+  background-clip: text;
+  color: transparent;
+}
+
+/* A slow glint of light, with a long rest between passes. */
+.royal-badge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 40%,
+    rgb(255 244 210 / 0.45) 50%,
+    transparent 60%
+  );
+  transform: translateX(-100%);
+  animation: royal-badge-glint 7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes royal-badge-glint {
+  0%,
+  75% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .royal-badge::after {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .royal-badge {
+    border-color: CanvasText;
+  }
+  .royal-badge-text {
+    color: CanvasText;
+  }
+}
+
 .navigation-progress {
   position: fixed;
   inset: 0 0 auto;

@@ -1,4 +1,5 @@
 import type { Badge } from "../lib/member-badges";
+import { customBadges } from "./custom-badges";
 
 const styles = {
   admin: {
@@ -24,9 +25,22 @@ const styles = {
   },
 };
 
-export default function Badges({ badges }: { badges?: Badge[] }) {
+export default function Badges({
+  username,
+  badges,
+  large = false,
+}: {
+  username: string;
+  badges?: Badge[];
+  large?: boolean;
+}) {
   return badges?.map((badge) => {
     const { label, title, className, path } = styles[badge];
+    const Custom = customBadges.get(username);
+
+    if (Custom && badge !== "writer") {
+      return <Custom key={badge} label={label} title={title} large={large} />;
+    }
 
     return (
       <span
