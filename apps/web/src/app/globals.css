@@ -215,7 +215,7 @@ button {
 }
 
 /* Royal plum with a gold rim, the same in every theme. */
-.admin-badge {
+.royal-badge {
   position: relative;
   overflow: hidden;
   border: 1px solid transparent;
@@ -227,7 +227,7 @@ button {
     0 0 8px rgb(217 154 43 / 0.35);
 }
 
-.admin-badge-text {
+.royal-badge-text {
   letter-spacing: 0.04em;
   background: linear-gradient(180deg, #FFF6DA, #F3C558);
   background-clip: text;
@@ -235,7 +235,7 @@ button {
 }
 
 /* A slow glint of light, with a long rest between passes. */
-.admin-badge::after {
+.royal-badge::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -246,11 +246,11 @@ button {
     transparent 60%
   );
   transform: translateX(-100%);
-  animation: admin-badge-glint 7s ease-in-out infinite;
+  animation: royal-badge-glint 7s ease-in-out infinite;
   pointer-events: none;
 }
 
-@keyframes admin-badge-glint {
+@keyframes royal-badge-glint {
   0%,
   75% {
     transform: translateX(-100%);
@@ -261,16 +261,16 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .admin-badge::after {
+  .royal-badge::after {
     animation: none;
   }
 }
 
 @media (forced-colors: active) {
-  .admin-badge {
+  .royal-badge {
     border-color: CanvasText;
   }
-  .admin-badge-text {
+  .royal-badge-text {
     color: CanvasText;
   }
 }
