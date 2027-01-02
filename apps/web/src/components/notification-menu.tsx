@@ -143,7 +143,7 @@ export default function NotificationMenu({
                       <span className="min-w-0 flex-1 text-xs leading-4 sm:text-sm sm:leading-5">
                         {isUnread && <span className="sr-only">New: </span>}
                         <span className="font-semibold">{name}</span>{" "}
-                        <Badges username={item.username} badges={item.badges} />
+                        <Badges badges={item.badges} />
                         {others > 0 &&
                           ` and ${others} ${others === 1 ? "other" : "others"}`}{" "}
                         {text}
