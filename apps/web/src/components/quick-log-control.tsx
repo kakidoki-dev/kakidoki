@@ -353,15 +353,25 @@ export default function QuickLogControl({
       ) : (
         <div
           ref={listMenuRef}
-          className="relative hidden items-center md:flex"
+          className="relative hidden w-[100px] items-center md:flex"
         >
           <button
             type="button"
             onClick={openDialog}
-            className="flex h-10 items-center gap-1.5 rounded-l-lg bg-[#00b82a] px-3 font-bold text-white transition hover:bg-[#00a725] sm:px-4"
+            className="flex h-[26px] w-3/4 items-center justify-center gap-1 rounded-l-sm bg-[#00b82a] text-sm font-bold text-white transition hover:bg-[#00a725]"
           >
-            <span aria-hidden="true">+</span>
-            <span>LOG</span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              className="h-3 w-3 shrink-0"
+            >
+              <path d="M8 2v12M2 8h12" />
+            </svg>
+            <span className="font-extrabold leading-none">LOG</span>
           </button>
           <button
             type="button"
@@ -369,7 +379,7 @@ export default function QuickLogControl({
             aria-haspopup="menu"
             aria-expanded={listMenuOpen}
             onClick={() => setListMenuOpen((isOpen) => !isOpen)}
-            className="flex h-10 w-9 items-center justify-center rounded-r-lg border-l border-white/25 bg-[#00b82a] text-white transition hover:bg-[#00a725] sm:w-10"
+            className="flex h-[26px] w-1/4 items-center justify-center rounded-r-sm border-l border-white/20 bg-[#009f24] text-white transition hover:bg-[#008f20]"
           >
             <svg
               aria-hidden="true"
@@ -379,7 +389,7 @@ export default function QuickLogControl({
               strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="h-4 w-4"
+              className="h-3.5 w-3.5"
             >
               <path d="m7 10 5 5 5-5" />
             </svg>
