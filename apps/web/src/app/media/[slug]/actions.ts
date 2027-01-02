@@ -105,6 +105,187 @@ export async function submitReview(formData: FormData) {
   redirect(`/media/${slug}?review=success`);
 }
 
+export async function saveQuickLog(
+  formData: FormData
+): Promise<{ error?: string; warning?: string }> {
+  const mediaId = String(formData.get("mediaId") ?? "");
+  const slug = String(formData.get("slug") ?? "");
+  const rating = Number(formData.get("rating"));
+  const reviewText = String(formData.get("reviewText") ?? "").trim();
+  const readOn = String(formData.get("readOn") ?? "");
+  const readBefore = formData.get("readBefore") === "true";
+  const path = `/media/${slug}`;
+
+  if (
+    !isUuid(mediaId) ||
+    !/^[a-zA-Z0-9-]+$/.test(slug) ||
+    !Number.isFinite(rating) ||
+    rating < 0.5 ||
+    rating > 5 ||
+    rating * 2 !== Math.round(rating * 2)
+  ) {
+    return { error: "Choose a rating from 0.5 to 5 stars." };
+  }
+
+  if (reviewText.length > 2000) {
+    return { error: "Your review can be up to 2,000 characters." };
+  }
+
+  if (
+    readOn &&
+    (!/^\d{4}-\d{2}-\d{2}$/.test(readOn) ||
+      !Number.isFinite(Date.parse(`${readOn}T00:00:00.000Z`)) ||
+      new Date(`${readOn}T00:00:00.000Z`).toISOString().slice(0, 10) !== readOn)
+  ) {
+    return { error: "Choose a valid reading date." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(path)}`);
+  }
+
+  if (await hasBlockedLanguage(supabase, reviewText)) {
+    return { error: blockedLanguageMessage };
+  }
+
+  const { data: media, error: mediaError } = await supabase
+    .from("media")
+    .select("id")
+    .eq("id", mediaId)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (mediaError || !media) {
+    console.error("Could not verify quick-log story:", mediaError?.message);
+    return { error: "That story could not be found. Please search again." };
+  }
+
+  const { data: existingReview, error: reviewLookupError } = await supabase
+    .from("reviews")
+    .select("id, contains_spoilers, spoiler_locked, spoiler_pending_review")
+    .eq("user_id", user.id)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  if (reviewLookupError) {
+    console.error("Could not load existing quick-log review:", reviewLookupError.message);
+    return { error: "Unable to check your existing review. Please try again." };
+  }
+
+  const reviewValues = {
+    rating,
+    review_text: reviewText || null,
+    read_before: readBefore,
+    read_on: readOn || null,
+    contains_spoilers: existingReview
+      ? existingReview.contains_spoilers ||
+        existingReview.spoiler_locked ||
+        existingReview.spoiler_pending_review
+      : false,
+    updated_at: new Date().toISOString(),
+  };
+  const reviewResult = existingReview
+    ? await supabase
+        .from("reviews")
+        .update(reviewValues)
+        .eq("id", existingReview.id)
+        .eq("user_id", user.id)
+    : await supabase.from("reviews").insert({
+        ...reviewValues,
+        user_id: user.id,
+        media_id: mediaId,
+      });
+
+  let savedWithoutReadDateColumns = false;
+  if (reviewResult.error) {
+    const missingReadDateColumns =
+      ["42703", "PGRST204"].includes(reviewResult.error.code ?? "") &&
+      /\b(read_before|read_on)\b/i.test(reviewResult.error.message);
+
+    if (!missingReadDateColumns) {
+      console.error("Saving a quick-log review failed:", reviewResult.error.message);
+      return { error: "Your review wasn’t saved. Please try again." };
+    }
+
+    savedWithoutReadDateColumns = true;
+    console.warn(
+      "Review read-date columns are unavailable; retrying without optional reading metadata."
+    );
+    const legacyReviewValues = {
+      rating,
+      review_text: reviewText || null,
+      contains_spoilers: reviewValues.contains_spoilers,
+      updated_at: reviewValues.updated_at,
+    };
+    const legacyReviewResult = existingReview
+      ? await supabase
+          .from("reviews")
+          .update(legacyReviewValues)
+          .eq("id", existingReview.id)
+          .eq("user_id", user.id)
+      : await supabase.from("reviews").insert({
+          ...legacyReviewValues,
+          user_id: user.id,
+          media_id: mediaId,
+        });
+
+    if (legacyReviewResult.error) {
+      console.error(
+        "Saving a quick-log review without reading metadata failed:",
+        legacyReviewResult.error.message
+      );
+      return { error: "Your review wasn’t saved. Please try again." };
+    }
+  }
+
+  const { data: existingLog, error: logLookupError } = await supabase
+    .from("reading_logs")
+    .select("started_at, current_chapter, total_chapters, completed_at")
+    .eq("user_id", user.id)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  if (logLookupError) {
+    console.error("Could not load existing quick-log entry:", logLookupError.message);
+    return { error: "Your review was saved, but your library wasn’t updated." };
+  }
+
+  const { error: logError } = await supabase.from("reading_logs").upsert(
+    {
+      user_id: user.id,
+      media_id: mediaId,
+      status: "completed",
+      current_chapter: existingLog?.current_chapter ?? 0,
+      total_chapters: existingLog?.total_chapters ?? null,
+      started_at: existingLog?.started_at ?? (readOn || null),
+      completed_at: readOn || existingLog?.completed_at || null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id,media_id" }
+  );
+
+  if (logError) {
+    console.error("Saving a quick-log library entry failed:", logError.message);
+    return { error: "Your review was saved, but your library wasn’t updated." };
+  }
+
+  revalidatePath(path);
+  revalidatePath("/dashboard");
+  revalidatePath("/profile", "layout");
+  if (savedWithoutReadDateColumns && (readOn || readBefore)) {
+    return {
+      warning:
+        "Your review was saved, but the selected reading options may not appear until the review read dates migration is applied.",
+    };
+  }
+  return {};
+}
+
 
 
 export async function deleteReview(formData: FormData) {

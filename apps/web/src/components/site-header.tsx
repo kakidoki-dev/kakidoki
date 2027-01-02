@@ -9,6 +9,7 @@ import HeaderSearch from "./header-search";
 import NotificationMenu from "./notification-menu";
 import SiteSidebar from "./site-sidebar";
 import ThemePicker from "./theme-picker";
+import QuickLogControl from "./quick-log-control";
 import type { NotificationItem } from "../lib/notifications";
 
 export default function SiteHeader() {
@@ -39,6 +40,8 @@ export default function SiteHeader() {
         </div>
 
         <div className="flex items-center gap-1">
+          <QuickLogControl />
+
           <Dropdown className="relative md:hidden">
             <summary
               aria-label="Open theme menu"

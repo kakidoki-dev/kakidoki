@@ -2,19 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import QuickLogControl from "./quick-log-control";
 
-const items = [
+type NavItem =
+  | { href: string; label: string; icon: string }
+  | { label: string; action: "log" };
+
+const items: NavItem[] = [
   { href: "/", label: "Home", icon: "M4 11 12 4l8 7v9h-5v-6H9v6H4z" },
   {
     href: "/explore",
     label: "Explore",
     icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4",
   },
-  {
-    href: "/lists",
-    label: "Lists",
-    icon: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
-  },
+  { label: "Log", action: "log" },
   {
     href: "/dashboard",
     label: "Library",
@@ -37,7 +38,19 @@ export default function MobileNav() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-canvas/95 backdrop-blur md:hidden"
     >
       <ul className="grid grid-cols-5">
-        {items.map(({ href, label, icon }) => {
+        {items.map((item) => {
+          if ("action" in item) {
+            return (
+              <li
+                key={item.action}
+                className="flex h-14 items-center justify-center"
+              >
+                <QuickLogControl variant="mobile" />
+              </li>
+            );
+          }
+
+          const { href, label, icon } = item;
           const active =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
 

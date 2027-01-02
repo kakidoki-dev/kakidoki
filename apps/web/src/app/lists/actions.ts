@@ -58,6 +58,43 @@ export async function saveList(formData: FormData) {
   redirect(`/lists/${data}`);
 }
 
+export async function createQuickList(
+  formData: FormData
+): Promise<{ id?: string; error?: string }> {
+  const { supabase } = await signedIn("/lists");
+  const title = String(formData.get("title") ?? "").trim();
+  const description = String(formData.get("description") ?? "").trim();
+
+  if (!title || title.length > 100) {
+    return { error: "Give your list a name of up to 100 characters." };
+  }
+  if (description.length > 500) {
+    return { error: "The description can be up to 500 characters." };
+  }
+  if (await hasBlockedLanguage(supabase, title, description)) {
+    return { error: blockedLanguageMessage };
+  }
+
+  const { data, error } = await supabase.rpc("save_reader_list", {
+    p_list_id: null,
+    p_title: title,
+    p_description: description || null,
+    p_is_public: formData.get("isPublic") === "on",
+    p_media_ids: [],
+  });
+
+  if (error) {
+    console.error("Creating a list from the quick menu failed:", error.message);
+    return { error: "Unable to create your list. Please try again." };
+  }
+  if (!data) {
+    console.error("Creating a list from the quick menu returned no list ID.");
+    return { error: "Unable to create your list. Please try again." };
+  }
+
+  return { id: data };
+}
+
 export async function deleteList(formData: FormData) {
   const listId = String(formData.get("listId") ?? "");
   if (!isUuid(listId)) redirect("/lists");
