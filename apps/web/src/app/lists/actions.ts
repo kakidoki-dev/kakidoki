@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   blockedLanguageMessage,
@@ -192,4 +193,51 @@ export async function addToList(formData: FormData) {
   }
 
   redirect(`${path}?library=listed`);
+}
+
+export async function addToReaderListFromHome(
+  mediaId: string,
+  listId: string,
+  slug: string
+): Promise<{ error?: string }> {
+  if (
+    !isUuid(mediaId) ||
+    !isUuid(listId) ||
+    !/^[a-zA-Z0-9-]+$/.test(slug)
+  ) {
+    return { error: "That list or story could not be found." };
+  }
+
+  const path = `/media/${slug}`;
+  const { supabase } = await signedIn(path);
+  const { data: media, error: mediaError } = await supabase
+    .from("media")
+    .select("id")
+    .eq("id", mediaId)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (mediaError || !media) {
+    console.error("Could not verify story for home list action:", mediaError?.message);
+    return { error: "That story could not be found. Please try again." };
+  }
+
+  const { error } = await supabase.rpc("add_to_reader_list", {
+    p_list_id: listId,
+    p_media_id: mediaId,
+  });
+
+  if (error) {
+    console.error("Adding a home story to a list failed:", error.message);
+    return {
+      error:
+        error.code === "23514"
+          ? "That list is full."
+          : "Unable to add this story to your list. Please try again.",
+    };
+  }
+
+  revalidatePath(path);
+  revalidatePath("/dashboard");
+  return {};
 }

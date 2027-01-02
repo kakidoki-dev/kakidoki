@@ -7,6 +7,7 @@ import { cache, Suspense } from "react";
 import { HomeCommunity, HomeFeatures } from "../components/home-community";
 import HomeMutualReviews from "../components/home-mutual-reviews";
 import FeaturedCarousel from "../components/featured-carousel";
+import HomeStoryActions from "../components/home-story-actions";
 import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
 import { getShowAdultContent } from "../lib/adult-content";
@@ -15,7 +16,10 @@ import {
   type CatalogShelfItem,
 } from "../lib/catalog/mangaupdates";
 import { getGcdCatalogPage } from "../lib/catalog/gcd";
-import { getMediaStats } from "../lib/media-stats";
+import {
+  getHomeShelfData,
+  type HomeShelfStoryData,
+} from "../lib/home-shelf-data";
 
 type WeeklyTop10Item = {
   id: string;
@@ -31,6 +35,17 @@ type WeeklyTop10Item = {
 const shelfSize = 8;
 
 type HomeMediaType = "manga" | "manhwa" | "manhua" | "light_novel";
+
+function getShelfStoryData(
+  stories: Map<string, HomeShelfStoryData>,
+  mediaId: string
+) {
+  const storyData = stories.get(mediaId);
+  if (!storyData) {
+    throw new Error(`Missing home shelf data for story ${mediaId}.`);
+  }
+  return storyData;
+}
 
 function pickRandomItems<T>(items: T[], count: number): T[] {
   const shuffled = [...items];
@@ -155,10 +170,19 @@ async function JoinLink() {
 }
 
 async function WeeklyTop10() {
-  const supabase = await createClient();
-  const { data, error: weeklyTop10Error } =
-    await supabase.rpc("get_weekly_top_10");
-  const weeklyTop10 = data as WeeklyTop10Item[] | null;
+  const [supabase, user] = await Promise.all([
+    createClient(),
+    getCurrentUser(),
+  ]);
+  const { data, error: weeklyTop10Error } = await supabase.rpc(
+    "get_weekly_top_10"
+  );
+  const weeklyTop10 = (data ?? []) as WeeklyTop10Item[];
+  const viewerData = await getHomeShelfData(
+    supabase,
+    weeklyTop10.map((item) => item.id),
+    user?.id ?? null
+  );
 
   return (
     <section className="mx-auto max-w-[1680px] px-6 pb-16">
@@ -174,51 +198,67 @@ async function WeeklyTop10() {
         <p className="mt-6 text-sm text-danger">
           Unable to load this week’s top stories.
         </p>
-      ) : weeklyTop10 && weeklyTop10.length > 0 ? (
+      ) : weeklyTop10.length > 0 ? (
         <div className="mt-8 flex gap-5 overflow-x-auto pb-4">
           {weeklyTop10.map((item, index) => (
-            <Link
+            <article
               key={item.id}
-              href={`/media/${item.slug}`}
-              className="group relative w-40 shrink-0 sm:w-48"
+              className="group w-40 shrink-0 sm:w-48"
             >
-              <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-raised">
-                {item.cover_url ? (
-                  <img
-                    loading="lazy"
-                    decoding="async"
-                    src={item.cover_url}
-                    alt={`${item.title} cover`}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-sm text-ink-faint">
-                    No cover
-                  </div>
-                )}
-
-                <span className="absolute bottom-1 left-2 text-5xl font-black text-white drop-shadow-lg">
-                  {index + 1}
-                </span>
+              <div className="relative aspect-[2/3]">
+                <Link
+                  href={`/media/${item.slug}`}
+                  aria-label={`View ${item.title}`}
+                  className="absolute inset-0 overflow-hidden rounded-lg bg-raised"
+                >
+                  {item.cover_url ? (
+                    <img
+                      loading="lazy"
+                      decoding="async"
+                      src={item.cover_url}
+                      alt={`${item.title} cover`}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-sm text-ink-faint">
+                      No cover
+                    </div>
+                  )}
+                  <span className="absolute bottom-1 left-2 text-5xl font-black text-white drop-shadow-lg">
+                    {index + 1}
+                  </span>
+                </Link>
+                <HomeStoryActions
+                  story={item}
+                  stats={viewerData.stories.get(item.id)?.stats ?? null}
+                  data={getShelfStoryData(viewerData.stories, item.id)}
+                  lists={viewerData.lists}
+                  signedIn={viewerData.signedIn}
+                />
               </div>
 
-              <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-accent-ink">
+              <Link
+                href={`/media/${item.slug}`}
+                className="block"
+              >
+                <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-accent-ink">
                 {item.title}
-              </h3>
+                </h3>
 
-              <p className="mt-1 text-xs capitalize text-ink-faint">
-                {item.media_type.replace("_", " ")}
-                {item.release_year ? ` · ${item.release_year}` : ""}
-              </p>
+                <p className="mt-1 text-xs capitalize text-ink-faint">
+                  {item.media_type.replace("_", " ")}
+                  {item.release_year ? ` · ${item.release_year}` : ""}
+                </p>
 
-              <p className="mt-2 text-sm text-accent-ink">
-                ★ {Number(item.weekly_rating).toFixed(1)}
-                <span className="ml-1 text-xs text-ink-faint">
-                  ({item.weekly_rating_count}{" "}
-                  {item.weekly_rating_count === 1 ? "rating" : "ratings"})
-                </span>
-              </p>
-            </Link>
+                <p className="mt-2 text-sm text-accent-ink">
+                  ★ {Number(item.weekly_rating).toFixed(1)}
+                  <span className="ml-1 text-xs text-ink-faint">
+                    ({item.weekly_rating_count}{" "}
+                    {item.weekly_rating_count === 1 ? "rating" : "ratings"})
+                  </span>
+                </p>
+              </Link>
+            </article>
           ))}
         </div>
       ) : (
@@ -231,12 +271,22 @@ async function WeeklyTop10() {
 }
 
 async function RecentlyAdded() {
-  const supabase = await createClient();
-  const { data: recentMedia } = await supabase
+  const [supabase, user] = await Promise.all([
+    createClient(),
+    getCurrentUser(),
+  ]);
+  const { data: recentMedia, error } = await supabase
     .from("media")
     .select("id, title, slug, media_type, cover_url, release_year")
     .order("created_at", { ascending: false })
     .limit(8);
+  if (error) console.error("Could not load recently added stories:", error.message);
+  const items = recentMedia ?? [];
+  const viewerData = await getHomeShelfData(
+    supabase,
+    items.map((item) => item.id),
+    user?.id ?? null
+  );
 
   return (
     <section className="mx-auto max-w-[1680px] px-6 pb-8">
@@ -251,43 +301,64 @@ async function RecentlyAdded() {
         </Link>
       </div>
 
-      {recentMedia && recentMedia.length > 0 ? (
+      {error ? (
+        <p role="alert" className="mt-8 text-sm text-danger">
+          Recently added stories could not be loaded.
+        </p>
+      ) : items.length > 0 ? (
         <div className="mt-8 flex gap-4 overflow-x-auto pb-4">
-          {recentMedia.map((item) => (
-            <Link
+          {items.map((item) => (
+            <article
               key={item.id}
-              href={`/media/${item.slug}`}
               className="group w-36 shrink-0 sm:w-44"
             >
-              <div className="aspect-[2/3] overflow-hidden rounded-lg bg-raised">
-                {item.cover_url ? (
-                  <img
-                    loading="lazy"
-                    decoding="async"
-                    src={item.cover_url}
-                    alt={`${item.title} cover`}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-sm text-ink-faint">
-                    No cover
-                  </div>
-                )}
+              <div className="relative aspect-[2/3]">
+                <Link
+                  href={`/media/${item.slug}`}
+                  aria-label={`View ${item.title}`}
+                  className="absolute inset-0 overflow-hidden rounded-lg bg-raised"
+                >
+                  {item.cover_url ? (
+                    <img
+                      loading="lazy"
+                      decoding="async"
+                      src={item.cover_url}
+                      alt={`${item.title} cover`}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-sm text-ink-faint">
+                      No cover
+                    </div>
+                  )}
+                </Link>
+                <HomeStoryActions
+                  story={item}
+                  stats={viewerData.stories.get(item.id)?.stats ?? null}
+                  data={getShelfStoryData(viewerData.stories, item.id)}
+                  lists={viewerData.lists}
+                  signedIn={viewerData.signedIn}
+                />
               </div>
 
-              <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-accent-ink">
-                {item.title}
-              </h3>
+              <Link
+                href={`/media/${item.slug}`}
+                className="block"
+              >
+                <h3 className="mt-3 line-clamp-2 font-semibold group-hover:text-accent-ink">
+                  {item.title}
+                </h3>
 
-              <p className="mt-1 text-xs capitalize text-ink-faint">
-                {item.media_type.replace("_", " ")}
-              </p>
-              {item.release_year && (
-                <p className="mt-1 text-xs text-ink-faint">
-                  {item.release_year}
+                <p className="mt-1 text-xs capitalize text-ink-faint">
+                  {item.media_type.replace("_", " ")}
                 </p>
-              )}
-            </Link>
+                {item.release_year && (
+                  <p className="mt-1 text-xs text-ink-faint">
+                    {item.release_year}
+                  </p>
+                )}
+              </Link>
+            </article>
           ))}
         </div>
       ) : (
@@ -350,75 +421,130 @@ const getHomePicks = cache(async () => {
     pick("light_novel"),
   ]);
 
-  return { manga, manhwa, manhua, lightNovels };
+  return { manga, manhwa, manhua, lightNovels, userId: user?.id ?? null };
 });
 
 async function HomeSpotlight() {
   const picks = await getHomePicks();
   // Enough of every type to leave something to show after filtering.
-  const featured = Object.values(picks).flatMap((shelf) =>
+  const featured = [
+    picks.manga,
+    picks.manhwa,
+    picks.manhua,
+    picks.lightNovels,
+  ].flatMap((shelf) =>
     shelf.filter((item) => item.cover_url).slice(0, 40)
   );
-  const stats = await getMediaStats(
+  const viewerData = await getHomeShelfData(
     await createClient(),
-    featured.map((item) => item.id)
+    featured.map((item) => item.id),
+    picks.userId
   );
   const items = featured.map(
-    ({ id, title, slug, media_type, cover_url, genres }) => ({
-      id,
-      title,
-      slug,
-      media_type,
-      cover_url,
-      genres: genres ?? [],
-      stats: stats && (stats.get(id) ?? { views: 0, likes: 0 }),
-    })
-  );
+    ({ id, title, slug, media_type, cover_url, genres }) => {
+      const actionData = getShelfStoryData(viewerData.stories, id);
+      return {
+        id,
+        title,
+        slug,
+        media_type,
+        cover_url,
+        genres: genres ?? [],
+        stats: actionData.stats,
+        actionData,
+      };
+    });
 
-  return <FeaturedCarousel items={pickRandomItems(items, items.length)} />;
+  return (
+    <FeaturedCarousel
+      items={pickRandomItems(items, items.length)}
+      lists={viewerData.lists}
+      signedIn={viewerData.signedIn}
+    />
+  );
 }
 
 async function CatalogShelves() {
-  const { manga, manhwa, manhua, lightNovels } = await getHomePicks();
+  const picks = await getHomePicks();
+  const { manga, manhwa, manhua, lightNovels } = picks;
   let comics: CatalogShelfItem[] = [];
 
   try {
     const result = await getGcdCatalogPage("", 1);
     comics = pickRandomItems(result.items, shelfSize);
   } catch (error) {
-    console.error("Home comics could not be loaded:", error);
+    console.warn(
+      "Home comics could not be loaded:",
+      error instanceof Error ? error.message : String(error)
+    );
   }
+
+  const mangaItems = manga.slice(0, shelfSize);
+  const manhwaItems = manhwa.slice(0, shelfSize);
+  const manhuaItems = manhua.slice(0, shelfSize);
+  const lightNovelItems = lightNovels.slice(0, shelfSize);
+  const shelfItems = [
+    ...mangaItems,
+    ...manhwaItems,
+    ...manhuaItems,
+    ...lightNovelItems,
+    ...comics,
+  ];
+  const viewerData = await getHomeShelfData(
+    await createClient(),
+    shelfItems.map((item) => item.id),
+    picks.userId
+  );
+  const withViewerData = (items: CatalogShelfItem[]) =>
+    items.map((item) => {
+      const actionData = getShelfStoryData(viewerData.stories, item.id);
+      return {
+        ...item,
+        stats: actionData.stats,
+        actionData,
+      };
+    });
 
   return (
     <>
       <MediaShelf
         title="Manga"
         href="/explore?type=manga"
-        items={manga.slice(0, shelfSize)}
+        items={withViewerData(mangaItems)}
+        lists={viewerData.lists}
+        signedIn={viewerData.signedIn}
       />
 
       <MediaShelf
         title="Manhwa"
         href="/explore?type=manhwa"
-        items={manhwa.slice(0, shelfSize)}
+        items={withViewerData(manhwaItems)}
+        lists={viewerData.lists}
+        signedIn={viewerData.signedIn}
       />
 
       <MediaShelf
         title="Manhua"
         href="/explore?type=manhua"
-        items={manhua.slice(0, shelfSize)}
+        items={withViewerData(manhuaItems)}
+        lists={viewerData.lists}
+        signedIn={viewerData.signedIn}
       />
 
       <MediaShelf
         title="Light Novels"
         href="/explore?type=light_novel"
-        items={lightNovels.slice(0, shelfSize)}
+        items={withViewerData(lightNovelItems)}
+        lists={viewerData.lists}
+        signedIn={viewerData.signedIn}
       />
 
       <MediaShelf
         title="Comics"
         href="/explore?type=comics"
-        items={comics}
+        items={withViewerData(comics)}
+        lists={viewerData.lists}
+        signedIn={viewerData.signedIn}
       />
     </>
   );

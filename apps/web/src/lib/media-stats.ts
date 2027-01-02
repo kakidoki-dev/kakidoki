@@ -1,6 +1,10 @@
 import type { createClient } from "./supabase/server";
 
-export type MediaStats = { views: number; likes: number };
+export type MediaStats = {
+  views: number;
+  likes: number;
+  readers: number | null;
+};
 
 // Null means the counts could not be loaded, so nothing should be shown.
 export async function getMediaStats(
@@ -14,14 +18,28 @@ export async function getMediaStats(
   });
 
   if (error) {
-    console.error("Loading views and likes failed:", error.message);
+    console.error("Loading story stats failed:", error.message);
     return null;
   }
 
   return new Map(
-    ((data ?? []) as ({ media_id: string } & MediaStats)[]).map((row) => [
+    (
+      (data ?? []) as {
+        media_id: string;
+        views: number;
+        likes: number;
+        readers?: number | null;
+      }[]
+    ).map((row) => [
       row.media_id,
-      { views: Number(row.views), likes: Number(row.likes) },
+      {
+        views: Number(row.views),
+        likes: Number(row.likes),
+        readers:
+          row.readers == null || !Number.isFinite(Number(row.readers))
+            ? null
+            : Number(row.readers),
+      },
     ])
   );
 }

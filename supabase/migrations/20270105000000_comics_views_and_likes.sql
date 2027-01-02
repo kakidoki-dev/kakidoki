@@ -1,3 +1,5 @@
+alter type public.media_type add value if not exists 'comics';
+
 -- Story views and likes, shown on covers and story pages.
 
 -- Only a total per story: who looked at what is never stored.

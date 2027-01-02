@@ -16,6 +16,29 @@ export function EyeIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
+export function BookOpenIcon({
+  className = "h-4 w-4",
+}: {
+  className?: string;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M12 6.5C10.4 5.2 8.5 4.5 6.5 4.5H3v14h3.5c2 0 3.9.7 5.5 2" />
+      <path d="M12 6.5c1.6-1.3 3.5-2 5.5-2H21v14h-3.5c-2 0-3.9.7-5.5 2" />
+      <path d="M12 6.5v14" />
+    </svg>
+  );
+}
+
 export function HeartIcon({
   filled = false,
   className = "h-4 w-4",

@@ -701,6 +701,237 @@ export async function saveReadingLog(formData: FormData) {
   redirect(`/media/${slug}?library=saved`);
 }
 
+export async function addToReadLater(
+  mediaId: string,
+  slug: string
+): Promise<{ error?: string }> {
+  if (!isUuid(mediaId) || !/^[a-zA-Z0-9-]+$/.test(slug)) {
+    return { error: "That story could not be found." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
+  }
+
+  const { data: media, error: mediaError } = await supabase
+    .from("media")
+    .select("id")
+    .eq("id", mediaId)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (mediaError || !media) {
+    console.error("Could not verify story for read-later action:", mediaError?.message);
+    return { error: "That story could not be found. Please try again." };
+  }
+
+  const { data: existingLog, error: lookupError } = await supabase
+    .from("reading_logs")
+    .select("started_at, current_chapter, total_chapters")
+    .eq("user_id", user.id)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  if (lookupError) {
+    console.error("Could not load existing read-later entry:", lookupError.message);
+    return { error: "Unable to update your library. Please try again." };
+  }
+
+  const { error } = await supabase.from("reading_logs").upsert(
+    {
+      user_id: user.id,
+      media_id: mediaId,
+      status: "plan_to_read",
+      current_chapter: existingLog?.current_chapter ?? 0,
+      total_chapters: existingLog?.total_chapters ?? null,
+      started_at: existingLog?.started_at ?? null,
+      completed_at: null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id,media_id" }
+  );
+
+  if (error) {
+    console.error("Adding a home story to your library failed:", error.message);
+    return { error: "Unable to update your library. Please try again." };
+  }
+
+  revalidatePath(`/media/${slug}`);
+  revalidatePath("/dashboard");
+  return {};
+}
+
+type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
+
+async function markReadingLogCompleted(
+  supabase: ServerSupabaseClient,
+  userId: string,
+  mediaId: string
+): Promise<string | null> {
+  const { data: existingLog, error: lookupError } = await supabase
+    .from("reading_logs")
+    .select("started_at, current_chapter, total_chapters, completed_at")
+    .eq("user_id", userId)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  if (lookupError) {
+    console.error("Could not load a home story reading log:", lookupError.message);
+    return "Unable to update your library. Please try again.";
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const { error } = await supabase.from("reading_logs").upsert(
+    {
+      user_id: userId,
+      media_id: mediaId,
+      status: "completed",
+      current_chapter: existingLog?.current_chapter ?? 0,
+      total_chapters: existingLog?.total_chapters ?? null,
+      started_at: existingLog?.started_at ?? today,
+      completed_at: existingLog?.completed_at ?? today,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id,media_id" }
+  );
+
+  if (error) {
+    console.error("Marking a home story as read failed:", error.message);
+    return "Unable to update your library. Please try again.";
+  }
+
+  return null;
+}
+
+export async function markStoryReadFromHome(
+  mediaId: string,
+  slug: string
+): Promise<{ error?: string }> {
+  if (!isUuid(mediaId) || !/^[a-zA-Z0-9-]+$/.test(slug)) {
+    return { error: "That story could not be found." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
+  }
+
+  const { data: media, error: mediaError } = await supabase
+    .from("media")
+    .select("id")
+    .eq("id", mediaId)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (mediaError || !media) {
+    console.error("Could not verify story for read action:", mediaError?.message);
+    return { error: "That story could not be found. Please try again." };
+  }
+
+  const error = await markReadingLogCompleted(supabase, user.id, mediaId);
+  if (error) return { error };
+
+  revalidatePath(`/media/${slug}`);
+  revalidatePath("/");
+  revalidatePath("/dashboard");
+  revalidatePath("/profile", "layout");
+  return {};
+}
+
+export async function rateStoryFromHome(
+  mediaId: string,
+  slug: string,
+  rating: number
+): Promise<{ error?: string; warning?: string }> {
+  if (
+    !isUuid(mediaId) ||
+    !/^[a-zA-Z0-9-]+$/.test(slug) ||
+    !Number.isFinite(rating) ||
+    rating < 0.5 ||
+    rating > 5 ||
+    rating * 2 !== Math.round(rating * 2)
+  ) {
+    return { error: "Choose a rating from 0.5 to 5 stars." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/media/${slug}`)}`);
+  }
+
+  const { data: media, error: mediaError } = await supabase
+    .from("media")
+    .select("id")
+    .eq("id", mediaId)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (mediaError || !media) {
+    console.error("Could not verify story for rating action:", mediaError?.message);
+    return { error: "That story could not be found. Please try again." };
+  }
+
+  const { data: existingReview, error: lookupError } = await supabase
+    .from("reviews")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("media_id", mediaId)
+    .maybeSingle();
+
+  if (lookupError) {
+    console.error("Could not load a home story rating:", lookupError.message);
+    return { error: "Unable to save your rating. Please try again." };
+  }
+
+  const result = existingReview
+    ? await supabase
+        .from("reviews")
+        .update({ rating, updated_at: new Date().toISOString() })
+        .eq("id", existingReview.id)
+        .eq("user_id", user.id)
+    : await supabase.from("reviews").insert({
+        user_id: user.id,
+        media_id: mediaId,
+        rating,
+        review_text: null,
+        contains_spoilers: false,
+        updated_at: new Date().toISOString(),
+      });
+
+  if (result.error) {
+    console.error("Saving a home story rating failed:", result.error.message);
+    return { error: "Unable to save your rating. Please try again." };
+  }
+
+  const readError = await markReadingLogCompleted(supabase, user.id, mediaId);
+  revalidatePath(`/media/${slug}`);
+  revalidatePath("/");
+  revalidatePath("/dashboard");
+  revalidatePath("/profile", "layout");
+  revalidateReviewerRankings();
+
+  if (readError) {
+    return {
+      warning: "Your rating was saved, but the story could not be marked as read.",
+    };
+  }
+
+  return {};
+}
+
 export async function deleteReadingLog(formData: FormData) {
   const slug = String(formData.get("slug") ?? "");
   // Set when removing from the reader's own profile, to stay on that page.

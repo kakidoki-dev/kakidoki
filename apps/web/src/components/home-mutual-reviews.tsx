@@ -2,7 +2,9 @@ import Link from "next/link";
 import { getCurrentUser } from "../lib/supabase/current-user";
 import { createClient } from "../lib/supabase/server";
 import { getShowAdultContent } from "../lib/adult-content";
+import { getHomeShelfData } from "../lib/home-shelf-data";
 import Avatar from "./avatar";
+import HomeStoryActions from "./home-story-actions";
 
 type Follow = {
   follower_id: string;
@@ -149,6 +151,11 @@ export default async function HomeMutualReviews() {
   const visibleReviews = reviewRows.filter(
     (review) => profiles.has(review.user_id) && media.has(review.media_id)
   );
+  const viewerData = await getHomeShelfData(
+    supabase,
+    visibleReviews.map((review) => review.media_id),
+    user.id
+  );
 
   return (
     <section className="mx-auto -mt-8 max-w-[1680px] px-6 pb-8">
@@ -165,19 +172,21 @@ export default async function HomeMutualReviews() {
           {visibleReviews.map((review) => {
             const profile = profiles.get(review.user_id)!;
             const item = media.get(review.media_id)!;
+            const actionData = viewerData.stories.get(item.id);
+            if (!actionData) {
+              throw new Error(`Missing home shelf data for story ${item.id}.`);
+            }
             const name = profile.display_name || profile.username;
 
             return (
-              <li
-                key={review.id}
-                className="w-40 shrink-0 sm:w-48"
-              >
+              <li key={review.id} className="w-40 shrink-0 sm:w-48">
                 <article className="flex h-full flex-col">
-                  <Link
-                    href={`/media/${item.slug}#review-${review.id}`}
-                    className="group"
-                  >
-                    <div className="aspect-[2/3] overflow-hidden rounded-lg bg-raised">
+                  <div className="group relative aspect-[2/3]">
+                    <Link
+                      href={`/media/${item.slug}#review-${review.id}`}
+                      aria-label={`View ${item.title} and your friend's review`}
+                      className="absolute inset-0 overflow-hidden rounded-lg bg-raised"
+                    >
                       {item.cover_url ? (
                         <img
                           src={item.cover_url}
@@ -190,7 +199,19 @@ export default async function HomeMutualReviews() {
                           No cover available
                         </div>
                       )}
-                    </div>
+                    </Link>
+                    <HomeStoryActions
+                      story={item}
+                      stats={actionData.stats}
+                      data={actionData}
+                      lists={viewerData.lists}
+                      signedIn={viewerData.signedIn}
+                    />
+                  </div>
+                  <Link
+                    href={`/media/${item.slug}#review-${review.id}`}
+                    className="group"
+                  >
                     <h3 className="mt-3 min-h-12 line-clamp-2 font-semibold group-hover:text-accent-ink">
                       {item.title}
                     </h3>

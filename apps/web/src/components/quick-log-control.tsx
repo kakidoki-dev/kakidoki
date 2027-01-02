@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { saveQuickLog, setMediaLike } from "../app/media/[slug]/actions";
 import type { FoundStory } from "../lib/search";
@@ -44,8 +44,18 @@ function localDate() {
 
 export default function QuickLogControl({
   variant = "header",
+  initialStory,
+  onSaved,
+  onLiked,
+  onDialogOpen,
+  onDialogClose,
 }: {
-  variant?: "header" | "mobile";
+  variant?: "header" | "mobile" | "story";
+  initialStory?: QuickLogMedia;
+  onSaved?: (rating: number, reviewText: string) => void;
+  onLiked?: (liked: boolean) => void;
+  onDialogOpen?: () => void;
+  onDialogClose?: () => void;
 }) {
   const starId = useId().replace(/:/g, "");
   const [open, setOpen] = useState(false);
@@ -67,6 +77,22 @@ export default function QuickLogControl({
   const [listMenuOpen, setListMenuOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const listMenuRef = useRef<HTMLDivElement>(null);
+
+  const close = useCallback(() => {
+    setOpen(false);
+    setQuery("");
+    setResults([]);
+    setSelected(null);
+    setRating(0);
+    setReviewText("");
+    setReadOnEnabled(false);
+    setReadOn("");
+    setReadBefore(false);
+    setLiked(false);
+    setError("");
+    setSavedNotice("");
+    onDialogClose?.();
+  }, [onDialogClose]);
 
   function rememberSearch(term: string) {
     try {
@@ -94,7 +120,9 @@ export default function QuickLogControl({
     }
     setSavedNotice("");
     setReadOn(localDate());
+    if (initialStory) chooseStory(initialStory);
     setOpen(true);
+    onDialogOpen?.();
   }
 
   function clearSearchHistory() {
@@ -112,7 +140,7 @@ export default function QuickLogControl({
 
     document.body.style.overflow = "hidden";
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") close();
     };
     document.addEventListener("keydown", closeOnEscape);
     if (!selected) searchRef.current?.focus();
@@ -121,7 +149,7 @@ export default function QuickLogControl({
       document.body.style.overflow = "";
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [open, selected]);
+  }, [open, selected, close]);
 
   useEffect(() => {
     if (!listMenuOpen) return;
@@ -186,21 +214,6 @@ export default function QuickLogControl({
     };
   }, [open, query, selected]);
 
-  function close() {
-    setOpen(false);
-    setQuery("");
-    setResults([]);
-    setSelected(null);
-    setRating(0);
-    setReviewText("");
-    setReadOnEnabled(false);
-    setReadOn("");
-    setReadBefore(false);
-    setLiked(false);
-    setError("");
-    setSavedNotice("");
-  }
-
   function chooseStory(story: QuickLogMedia) {
     setSelected(story);
     setRating(story.review?.rating ?? 0);
@@ -228,6 +241,7 @@ export default function QuickLogControl({
         setError(result.error);
       } else {
         setLiked(nextLiked);
+        onLiked?.(nextLiked);
       }
     } catch {
       setError("Your like wasn’t saved. Please try again.");
@@ -256,8 +270,10 @@ export default function QuickLogControl({
       if (result.error) {
         setError(result.error);
       } else if (result.warning) {
+        onSaved?.(rating, reviewText);
         setSavedNotice(result.warning);
       } else {
+        onSaved?.(rating, reviewText);
         close();
       }
     } catch {
@@ -269,7 +285,16 @@ export default function QuickLogControl({
 
   return (
     <>
-      {variant === "mobile" ? (
+      {variant === "story" ? (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={openDialog}
+          className="block w-full rounded px-3 py-2 text-left text-sm text-ink-soft hover:bg-ink/10 hover:text-ink"
+        >
+          Review or log…
+        </button>
+      ) : variant === "mobile" ? (
         <button
           type="button"
           onClick={openDialog}

@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { MediaStats } from "../lib/media-stats";
-import { EyeIcon, HeartIcon } from "./story-icons";
+import type {
+  HomeShelfList,
+  HomeShelfStoryData,
+} from "../lib/home-shelf-data";
+import HomeStoryActions from "./home-story-actions";
 
 export type FeaturedItem = {
   id: string;
@@ -13,6 +17,7 @@ export type FeaturedItem = {
   cover_url: string | null;
   genres: string[];
   stats: MediaStats | null;
+  actionData: HomeShelfStoryData;
 };
 
 const types = [
@@ -28,9 +33,15 @@ const moveEvery = 4000;
 // A genre with fewer stories than this would leave the row half empty.
 const minPerGenre = 3;
 
-const formatCount = new Intl.NumberFormat("en", { notation: "compact" }).format;
-
-export default function FeaturedCarousel({ items }: { items: FeaturedItem[] }) {
+export default function FeaturedCarousel({
+  items,
+  lists,
+  signedIn,
+}: {
+  items: FeaturedItem[];
+  lists: HomeShelfList[];
+  signedIn: boolean;
+}) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [type, setType] = useState<string>("all");
   const [genre, setGenre] = useState("");
@@ -174,40 +185,41 @@ export default function FeaturedCarousel({ items }: { items: FeaturedItem[] }) {
         className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2"
       >
         {shown.map((item) => (
-          <Link
+          <article
             key={item.id}
-            href={`/media/${item.slug}`}
             style={{ width: "calc((100% - 1.5rem) / 3)" }}
             className="group min-w-0 shrink-0 snap-start"
           >
-            <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-raised">
-              <img
-                src={item.cover_url ?? ""}
-                alt={`${item.title} cover`}
-                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+            <div className="relative aspect-[2/3]">
+              <Link
+                href={`/media/${item.slug}`}
+                aria-label={`View ${item.title}`}
+                className="absolute inset-0 overflow-hidden rounded-lg bg-raised"
+              >
+                <img
+                  src={item.cover_url ?? ""}
+                  alt={`${item.title} cover`}
+                  className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                />
+              </Link>
+              <HomeStoryActions
+                story={item}
+                stats={item.stats}
+                data={item.actionData}
+                lists={lists}
+                signedIn={signedIn}
               />
-              {item.stats && (
-                <div className="absolute inset-x-0 bottom-0 flex justify-center gap-5 bg-gradient-to-t from-black/90 to-transparent px-3 pb-4 pt-14 text-sm font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                  <span className="flex items-center gap-1.5">
-                    <EyeIcon />
-                    {formatCount(item.stats.views)}
-                    <span className="sr-only">views</span>
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <HeartIcon filled />
-                    {formatCount(item.stats.likes)}
-                    <span className="sr-only">likes</span>
-                  </span>
-                </div>
-              )}
             </div>
             <p className="mt-2 truncate text-[10px] font-semibold uppercase tracking-wide text-accent-ink">
               {item.media_type.replace("_", " ")}
             </p>
-            <p className="truncate text-sm font-semibold group-hover:text-accent-ink">
+            <Link
+              href={`/media/${item.slug}`}
+              className="block truncate text-sm font-semibold group-hover:text-accent-ink"
+            >
               {item.title}
-            </p>
-          </Link>
+            </Link>
+          </article>
         ))}
       </div>
     </section>
