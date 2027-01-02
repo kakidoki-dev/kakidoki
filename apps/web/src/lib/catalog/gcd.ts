@@ -6,6 +6,49 @@ import { createClient } from "../supabase/server";
 import { getShowAdultContent } from "../adult-content";
 import type { CatalogPageResult } from "./mangaupdates";
 
+const getGcdCoverUrl = unstable_cache(
+  async (seriesId: string): Promise<string | null> => {
+    if (process.env.GCD_DISPLAY_COVERS !== "true") return null;
+
+    const token = process.env.GCD_API_TOKEN;
+    if (!token) return null;
+
+    const url = new URL("https://www.comics.org/api/v2/issues/");
+    url.searchParams.set("series", seriesId);
+    url.searchParams.set("number", "1");
+    url.searchParams.set("variant_of", "false");
+    url.searchParams.set("page_size", "5");
+
+    try {
+      const response = await fetch(url, {
+        headers: {
+          Accept: "application/json",
+          Authorization: `Token ${token}`,
+        },
+        cache: "no-store",
+      });
+
+      if (!response.ok) return null;
+
+      const data = (await response.json()) as {
+        results?: { cover_url?: string | null }[];
+      };
+
+      return (
+        data.results?.find(
+          (issue) =>
+            typeof issue.cover_url === "string" &&
+            issue.cover_url.startsWith("https://")
+        )?.cover_url ?? null
+      );
+    } catch {
+      return null;
+    }
+  },
+  ["gcd-comic-cover-v1"],
+  { revalidate: 300 }
+);
+
 type GcdSeries = {
   id: number;
   name: string;
@@ -156,5 +199,31 @@ export async function getGcdCatalogPage(
       : [];
   });
 
-  return { items, hasMore: result.hasMore && page < 100 };
+  const gcdIds = new Map((data ?? []).map((row) => [row.id, row.external_id]));
+
+  const withCovers: typeof items = [];
+
+  for (let index = 0; index < items.length; index += 4) {
+    const batch = items.slice(index, index + 4);
+
+    const enriched = await Promise.all(
+      batch.map(async (item) => {
+        const gcdId = gcdIds.get(item.id);
+
+        if (item.cover_url || !gcdId) return item;
+
+        return {
+          ...item,
+          cover_url: await getGcdCoverUrl(gcdId),
+        };
+      })
+    );
+
+    withCovers.push(...enriched);
+  }
+
+  return {
+    items: withCovers,
+    hasMore: result.hasMore && page < 100,
+  };
 }
