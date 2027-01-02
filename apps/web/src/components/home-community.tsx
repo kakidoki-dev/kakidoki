@@ -22,12 +22,12 @@ export async function HomeCommunity() {
     supabase.rpc("top_reviewers", { p_limit: 3 }),
   ]);
 
-  if (lists.error || reviewers.error) {
-    console.error(
-      "Could not load the community section:",
-      (lists.error ?? reviewers.error)?.message
-    );
-    return null;
+  if (lists.error) {
+    console.error("Could not load lists:", lists.error.message);
+  }
+
+  if (reviewers.error) {
+    console.error("Could not load reviewers:", reviewers.error.message);
   }
 
   const cards = (lists.data ?? []) as ListCardData[];
